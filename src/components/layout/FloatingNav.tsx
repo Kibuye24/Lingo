@@ -2,61 +2,47 @@ import { NavLink } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 import { cn } from '@/lib/cn'
 
-/** Filled house with a cut-out door, matching the reference's active Home state. */
-function HomeSolid() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-[25px]" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" stroke="currentColor" strokeWidth="2" />
-      <path d="M14.5 21v-6.5a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1V21z" fill="white" />
-    </svg>
-  )
-}
-
 /**
- * Mobile/tablet: a floating rounded bar that sits above the safe area (never full-bleed).
- * Desktop (lg+): the same white capsule, turned vertical and pinned to the left edge.
+ * A slim floating pill. The current tab is a dark capsule with its label; the others are
+ * quiet icons. Mobile: centred above the safe area. Desktop (lg+): the same pill, vertical,
+ * on the left edge (icons only).
  */
 export function FloatingNav() {
   return (
     <nav
       aria-label="Primary"
       className={cn(
-        'fixed z-40 bg-white/95 shadow-nav ring-1 ring-black/[0.03] backdrop-blur-xl',
-        // mobile — a compact capsule that hugs its three items
-        'bottom-[calc(env(safe-area-inset-bottom)+14px)] left-1/2 w-auto -translate-x-1/2 rounded-[28px] px-2 py-2',
-        // desktop
-        'lg:top-1/2 lg:bottom-auto lg:left-6 lg:w-auto lg:-translate-x-0 lg:-translate-y-1/2 lg:rounded-[32px] lg:px-2.5 lg:py-4',
+        'fixed z-40 rounded-full bg-white/80 p-1.5 shadow-[0_10px_40px_-12px_rgb(23_25_35/0.25)] ring-1 ring-black/[0.05] backdrop-blur-2xl backdrop-saturate-150',
+        'bottom-[calc(env(safe-area-inset-bottom)+16px)] left-1/2 -translate-x-1/2',
+        'lg:top-1/2 lg:bottom-auto lg:left-6 lg:-translate-x-0 lg:-translate-y-1/2',
       )}
     >
-      <ul className="flex items-center gap-1 lg:flex-col lg:gap-2">
+      <ul className="flex items-center gap-1 lg:flex-col">
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
           <li key={to}>
             <NavLink
               to={to}
               end={to === '/'}
+              aria-label={label}
               className={({ isActive }) =>
                 cn(
-                  'press group flex w-[72px] flex-col items-center gap-1 rounded-2xl py-1.5 text-[12px] font-medium transition-colors',
-                  'lg:w-[68px] lg:py-2.5',
-                  isActive ? 'text-brand-500' : 'text-muted hover:text-ink',
+                  'press flex h-12 items-center justify-center rounded-full transition-all duration-300 ease-[var(--ease-out-soft)]',
+                  isActive ? 'bg-ink px-5 text-white lg:w-12 lg:px-0' : 'w-12 text-ink/45 hover:bg-black/[0.04] hover:text-ink',
                 )
               }
             >
               {({ isActive }) => (
                 <>
-                  {isActive && to === '/' ? (
-                    <HomeSolid />
-                  ) : (
-                    <Icon
-                      aria-hidden
-                      strokeWidth={isActive ? 2.1 : 1.7}
-                      className={cn(
-                        'size-[25px] transition-transform duration-300',
-                        isActive ? 'fill-brand-100' : 'group-hover:-translate-y-0.5',
-                      )}
-                    />
-                  )}
-                  <span>{label}</span>
+                  <Icon aria-hidden strokeWidth={isActive ? 2 : 1.75} className="size-[21px] shrink-0" />
+                  {/* Label slides open on the active tab (mobile only) */}
+                  <span
+                    className={cn(
+                      'overflow-hidden text-[14px] font-semibold whitespace-nowrap transition-all duration-300 ease-[var(--ease-out-soft)] lg:hidden',
+                      isActive ? 'ml-2 max-w-[80px] opacity-100' : 'max-w-0 opacity-0',
+                    )}
+                  >
+                    {label}
+                  </span>
                 </>
               )}
             </NavLink>
