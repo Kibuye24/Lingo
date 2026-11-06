@@ -10,17 +10,35 @@ import { getVoice, type VoiceId } from './voices'
  */
 const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
 
-/** All device voices for a language, best first (exact locale + high-quality names lead). */
+/**
+ * Voices that sound robotic or are novelty effects. iOS/macOS ship the old "Eloquence" set
+ * (Eddy, Flo, Grandma…) in most languages, plus English novelty voices — never use them.
+ */
+const ROBOTIC =
+  /\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy)\b/i
+
+/** Higher is better: premium / enhanced / neural voices sound far more natural. */
+const quality = (v: SpeechSynthesisVoice) => {
+  const id = `${v.name} ${v.voiceURI}`
+  if (/premium|neural|natural/i.test(id)) return 3
+  if (/enhanced|google/i.test(id)) return 2
+  return 1
+}
+
+/**
+ * The best voices for a language: no robotic ones, the exact accent (fr-FR over fr-CA) when the
+ * device has it, and only the top quality tier — so a character never falls back to a worse voice
+ * just to sound different. Several voices only come back when they're equally good.
+ */
 function voicesFor(locale: string) {
   if (!supported) return []
   const want = locale.toLowerCase()
-  const lang = want.slice(0, 2)
   const norm = (v: SpeechSynthesisVoice) => v.lang.replace('_', '-').toLowerCase()
-  const score = (v: SpeechSynthesisVoice) => (norm(v) === want ? 2 : 0) + (/natural|google|premium|enhanced/i.test(v.name) ? 1 : 0)
-  return window.speechSynthesis
-    .getVoices()
-    .filter((v) => norm(v).startsWith(lang))
-    .sort((a, b) => score(b) - score(a))
+  const all = window.speechSynthesis.getVoices().filter((v) => norm(v).startsWith(want.slice(0, 2)) && !ROBOTIC.test(v.name))
+  const exact = all.filter((v) => norm(v) === want)
+  const pool = exact.length ? exact : all
+  const best = Math.max(0, ...pool.map(quality))
+  return pool.filter((v) => quality(v) === best)
 }
 
 const findVoice = (locale: string, slot = 0) => {
