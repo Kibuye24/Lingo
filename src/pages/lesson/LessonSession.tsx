@@ -8,7 +8,6 @@ import { stopSpeaking, useSpeech } from '@/lib/speech'
 import { getSettings } from '@/lib/settings'
 import { useLearner } from '@/state/learner'
 import { BottomSheet } from '@/components/ui/BottomSheet'
-import { Button } from '@/components/ui/Button'
 import { ExerciseView } from './ExerciseView'
 import { FeedbackBar } from './FeedbackBar'
 import { LessonSummary } from './LessonSummary'
@@ -29,8 +28,10 @@ export type Status = 'answering' | 'correct' | 'wrong'
 export function LessonSession({ lang, title, phrases, pool, review, lesson, checkpointId }: Props) {
   const language = LANGUAGES[lang]
   const navigate = useNavigate()
-  const { completeLesson, logPractice } = useLearner()
+  const { completeLesson, logPractice, markStarted } = useLearner()
   const speech = useSpeech(language.locale)
+  // Once a lesson has been opened, Home adds Study and Up next
+  useEffect(() => markStarted(lang), [lang, markStarted])
 
   // Listening items are generated regardless; they fall back to reading if no voice is installed.
   const [queue, setQueue] = useState<Exercise[]>(() => buildExercises(phrases, { pool, audio: true, review }))
@@ -173,13 +174,18 @@ export function LessonSession({ lang, title, phrases, pool, review, lesson, chec
       <FeedbackBar exercise={ex} status={status} canCheck={!!canCheck} onPrimary={primary} language={language} />
 
       <BottomSheet open={confirmExit} onClose={() => setConfirmExit(false)} title="Leave this lesson?" description="Your answers so far won’t be saved. You can pick it up again from the start any time.">
-        <div className="flex flex-col gap-2 sm:flex-row-reverse">
-          <Button size="lg" className="flex-1" onClick={() => setConfirmExit(false)}>
+        {/* flex-1 only side by side: in a column it set the height basis to 0 and squashed the buttons */}
+        <div className="flex flex-col gap-2.5 sm:flex-row-reverse">
+          <button type="button" onClick={() => setConfirmExit(false)} className="press h-14 w-full shrink-0 rounded-full bg-ink text-[16px] font-bold text-white sm:flex-1">
             Keep going
-          </Button>
-          <Button size="lg" variant="secondary" className="flex-1" onClick={() => navigate(backTo)}>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate(backTo)}
+            className="press h-14 w-full shrink-0 rounded-full bg-[#F5F4F1] text-[16px] font-semibold text-ink transition-colors hover:bg-[#EEECE8] sm:flex-1"
+          >
             Leave lesson
-          </Button>
+          </button>
         </div>
       </BottomSheet>
     </div>

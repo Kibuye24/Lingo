@@ -1,6 +1,7 @@
 /**
  * Home for someone who hasn't finished a lesson yet: same white, single-column Home, but it
- * points at the very first lesson and a first phrase to say out loud.
+ * points at the very first lesson and a first phrase to say out loud. Once a lesson has been
+ * opened, Study the essentials and Up next join in.
  */
 import { COURSES, allLessons } from '@/data/course'
 import { LANGUAGES, LANGUAGE_ORDER, type LanguageCode } from '@/data/languages'
@@ -10,6 +11,7 @@ import { Flag } from '@/components/ui/Flag'
 import { ContinueCard } from '@/components/learning/ContinueCard'
 import { SpeakAloudCard } from '@/components/learning/SpeakAloudCard'
 import { greeting, Heading, HomeHeader } from './parts'
+import { StudyEssentials, UpNext } from './sections'
 
 export function NewUserHome() {
   const { state } = useLearner()
@@ -115,6 +117,15 @@ function Welcome({ lang }: { lang: LanguageCode }) {
           <Heading id="new-first">Try your first phrase</Heading>
           <SpeakAloudCard surface="quiet" phrase={firstPhrase} language={language} speech={speech} label="Your first phrase" />
         </section>
+      )}
+
+      {/* After they've opened a lesson, the rest of Home joins in */}
+      {state.startedLanguages?.includes(lang) && (
+        <>
+          <StudyEssentials lang={lang} avoidPhraseId={firstPhrase?.id} />
+          {/* Lesson 1 is already the card above */}
+          <UpNext lang={lang} skip={1} />
+        </>
       )}
     </>
   )

@@ -23,6 +23,8 @@ export interface LearnerState {
   activeDays: string[]
   /** Minutes learned per local date — drives the weekly chart and daily goal. */
   minutesByDay: Record<string, number>
+  /** Languages where a lesson has been opened at least once — Home shows more once you’ve begun. */
+  startedLanguages?: LanguageCode[]
 }
 
 const STORAGE_KEY = 'lingo.learner.v2'
@@ -55,6 +57,8 @@ interface LearnerApi {
   logPractice: (code: LanguageCode, minutes: number) => void
   course: (code: LanguageCode) => CourseSnapshot
   updateProfile: (patch: { name?: string }) => void
+  /** Record that a lesson in this language has been opened. */
+  markStarted: (code: LanguageCode) => void
   /** Clears all learning data on this device. */
   reset: () => void
 }
@@ -117,6 +121,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const markStarted = useCallback((code: LanguageCode) => {
+    setState((s) => (s.startedLanguages?.includes(code) ? s : { ...s, startedLanguages: [...(s.startedLanguages ?? []), code] }))
+  }, [])
+
   const api = useMemo<LearnerApi>(() => {
     const enrolled = Object.values(state.languages).filter(Boolean) as LanguageProgress[]
     const active = state.activeLanguage ? (state.languages[state.activeLanguage] ?? null) : null
@@ -132,9 +140,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
       logPractice,
       course: (code) => snapshot(code, state.languages[code]?.completedLessons ?? []),
       updateProfile: (patch) => setState((s) => ({ ...s, ...(patch.name !== undefined ? { name: patch.name.trim() } : {}) })),
+      markStarted,
       reset: () => setState(EMPTY),
     }
-  }, [state, setActiveLanguage, enroll, completeLesson, logPractice])
+  }, [state, setActiveLanguage, enroll, completeLesson, logPractice, markStarted])
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

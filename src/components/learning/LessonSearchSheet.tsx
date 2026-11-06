@@ -31,7 +31,8 @@ export function LessonSearchSheet({ open, onClose, lang }: Props) {
         return match ? { lesson: l, unit: u, hit } : null
       }),
     )
-    return rows.filter(Boolean).slice(0, needle ? 30 : 6) as Array<{ lesson: (typeof units)[number]['lessons'][number]; unit: (typeof units)[number]; hit?: { text: string; translation: string } }>
+    if (!needle) return []
+    return rows.filter(Boolean).slice(0, 30) as Array<{ lesson: (typeof units)[number]['lessons'][number]; unit: (typeof units)[number]; hit?: { text: string; translation: string } }>
   }, [q, lang])
 
   const go = (id: string) => {
@@ -53,8 +54,9 @@ export function LessonSearchSheet({ open, onClose, lang }: Props) {
         />
       </label>
 
+      {/* Results appear only once they type — no suggestions */}
+      {q.trim() && (
       <div className="no-scrollbar mt-4 max-h-[48dvh] overflow-y-auto">
-        {!q && <p className="mb-2 text-[12px] font-semibold tracking-[0.2em] text-muted uppercase">Suggested</p>}
         {results.length === 0 ? (
           <div className="flex flex-col items-center py-10 text-center">
             <SearchX className="size-8 text-brand-300" />
@@ -79,6 +81,7 @@ export function LessonSearchSheet({ open, onClose, lang }: Props) {
           </ul>
         )}
       </div>
+      )}
     </BottomSheet>
   )
 }
