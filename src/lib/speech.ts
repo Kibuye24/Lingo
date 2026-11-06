@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getSettings } from './settings'
-import { getVoice, type VoiceId } from './voices'
+import { getVoice, type VoiceCharacter, type VoiceId } from './voices'
 
 /**
  * Pronunciation audio via the browser's built-in speech synthesis (Web Speech API).
@@ -26,24 +26,63 @@ const quality = (v: SpeechSynthesisVoice) => {
 }
 
 /**
- * The best voices for a language: no robotic ones, the exact accent (fr-FR over fr-CA) when the
- * device has it, and only the top quality tier — so a character never falls back to a worse voice
- * just to sound different. Several voices only come back when they're equally good.
+ * Browsers don't say whether a voice is female or male, so we recognise the common ones by name
+ * (Apple, Microsoft and a few Google voices across our six languages). Unknown names are neutral.
  */
-function voicesFor(locale: string) {
-  if (!supported) return []
-  const want = locale.toLowerCase()
-  const norm = (v: SpeechSynthesisVoice) => v.lang.replace('_', '-').toLowerCase()
-  const all = window.speechSynthesis.getVoices().filter((v) => norm(v).startsWith(want.slice(0, 2)) && !ROBOTIC.test(v.name))
-  const exact = all.filter((v) => norm(v) === want)
-  const pool = exact.length ? exact : all
-  const best = Math.max(0, ...pool.map(quality))
-  return pool.filter((v) => quality(v) === best)
+const FEMALE = new Set(
+  'amélie amelie audrey aurélie aurelie marie chantal julie denise eloise hortense sylvie ariane céline celine virginie brigitte yvette coralie jacqueline monica mónica marisol paulina angelica angélica francisca isabela soledad elvira helena laura lucia lucía dalia elena anna petra katja amala hedda louisa vicki seraphina alice federica paola elsa isabella carla fiamma claire ellen colette fenna zuri rehema sara'.split(' '),
+)
+const MALE = new Set(
+  'thomas nicolas jacques henri paul claude sébastien sebastien remy rémy jorge juan diego carlos álvaro alvaro pablo raul raúl markus yannick conrad stefan killian florian luca cosimo giorgio benigno xander maarten frank arnaud rafiki daudi'.split(' '),
+)
+const GOOGLE_FEMALE = /google (français|deutsch|italiano|nederlands)/i
+
+function genderOf(v: SpeechSynthesisVoice): 'female' | 'male' | undefined {
+  if (GOOGLE_FEMALE.test(v.name)) return 'female'
+  const words = v.name.toLowerCase().replace(/[()]/g, ' ').split(/[\s-]+/)
+  if (words.some((w) => FEMALE.has(w))) return 'female'
+  if (words.some((w) => MALE.has(w))) return 'male'
+  return undefined
 }
 
-const findVoice = (locale: string, slot = 0) => {
-  const list = voicesFor(locale)
-  return list.length ? list[slot % list.length] : undefined
+const norm = (v: SpeechSynthesisVoice) => v.lang.replace('_', '-').toLowerCase()
+
+/** Every usable (non-robotic) voice for a language. */
+function voicesFor(locale: string) {
+  if (!supported) return []
+  const lang = locale.slice(0, 2).toLowerCase()
+  return window.speechSynthesis.getVoices().filter((v) => norm(v).startsWith(lang) && !ROBOTIC.test(v.name))
+}
+
+/**
+ * The voice for a character: one of the right gender if the device has it (the main accent
+ * first — fr-FR over fr-CA — then the best quality), otherwise the best voice available. When a
+ * device has two equally good voices of that gender, the character's slot picks between them.
+ */
+function pickVoice(locale: string, character: VoiceCharacter) {
+  const all = voicesFor(locale)
+  if (!all.length) return undefined
+  const want = locale.toLowerCase()
+  const gendered = all.filter((v) => genderOf(v) === character.gender)
+  const neutral = all.filter((v) => !genderOf(v))
+  const pool = gendered.length ? gendered : neutral.length ? neutral : all
+  const score = (v: SpeechSynthesisVoice) => (norm(v) === want ? 10 : 0) + quality(v)
+  const top = Math.max(...pool.map(score))
+  const best = pool.filter((v) => score(v) === top)
+  return best[character.slot % best.length]
+}
+
+/** Any usable voice for the language — used to decide whether to offer audio at all. */
+const findVoice = (locale: string) => voicesFor(locale)[0]
+
+/** Which device voice a character will use, and whether it matches their gender. For Settings. */
+export function voiceFor(locale: string, id: VoiceId) {
+  const character = getVoice(id)
+  const v = pickVoice(locale, character)
+  if (!v) return undefined
+  // "Microsoft Denise Online (Natural) - French (France)" → "Denise Online"
+  const name = v.name.split(' - ')[0].replace(/\s*\(.*?\)\s*/g, ' ').replace(/^(Microsoft|Google)\s+/i, '').trim()
+  return { name, lang: v.lang, matches: genderOf(v) === character.gender }
 }
 
 export function speak(text: string, locale: string, rate?: number, voiceId?: VoiceId): Promise<void> {
@@ -53,7 +92,7 @@ export function speak(text: string, locale: string, rate?: number, voiceId?: Voi
   // The voice character then nudges pace and pitch.
   const r = (rate ?? (settings.audioSpeed === 'slower' ? 0.75 : 0.92)) * character.pace
   return new Promise((resolve) => {
-    const voice = findVoice(locale, character.slot)
+    const voice = pickVoice(locale, character)
     if (!supported || !voice) return resolve()
     window.speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(text)
