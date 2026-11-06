@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+/* ───────────────────────── Lingo design tokens ───────────────────────── */
+@theme {
+  /* Brand — derived from the logo (lilac #A77DD8, orange #FD7E35).
+     500 is a deeper shade of the logo lilac so white text on it passes WCAG AA. */
+  --color-brand-50: #f7f3fb;
+  --color-brand-100: #efe7f8;
+  --color-brand-200: #dfd0f1;
+  --color-brand-300: #cab1e7;
+  --color-brand-400: #a77dd8; /* logo lilac */
+  --color-brand-500: #8a52cb; /* primary (buttons, links) */
+  --color-brand-600: #7a3bc4;
+  --color-brand-700: #6c34ad;
+
+  --color-peach-50: #fff5f0;
+  --color-peach-100: #ffece1;
+  --color-peach-200: #fed8c2;
+  --color-peach-500: #fd7e35; /* logo orange */
+  --color-peach-600: #b64302; /* orange text on light surfaces */
+
+  --color-paper: #faf9f7; /* off-white */
+  --color-ink: #171923; /* primary text */
+  --color-ink-soft: #3b3f4c;
+  --color-muted: #85899a; /* secondary text */
+  --color-line: #eeece8; /* hairline borders */
+  --color-track: #ebe9f0; /* progress track */
+
+  /* Type */
+  --font-display: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Radii */
+  --radius-card: 1.5rem;
+  --radius-tile: 1.25rem;
+  --radius-pill: 999px;
+
+  /* Elevation — kept deliberately soft */
+  --shadow-soft: 0 1px 2px rgb(23 25 35 / 0.04), 0 8px 24px -12px rgb(23 25 35 / 0.1);
+  --shadow-lift: 0 2px 6px rgb(23 25 35 / 0.05), 0 18px 40px -18px rgb(23 25 35 / 0.22);
+  --shadow-nav: 0 1px 2px rgb(23 25 35 / 0.04), 0 12px 40px -10px rgb(42 27 92 / 0.18);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-rise: rise 0.6s var(--ease-out-soft) both;
+  --animate-fill: fill 1.1s var(--ease-out-soft) both;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fill {
+  from { transform: scaleX(0); }
+}
+@keyframes eq {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
+}
+
+/* ── Splash: photo columns that move like a finger drag — pause, drag, glide to rest ──
+   Each column holds its cards twice; one full cycle moves exactly one set (50%), so it loops seamlessly.
+   Left column: four drags upward. Right column: still at first, then three drags downward,
+   in step with the left's later drags so the two move in opposite directions. */
+@keyframes splash-up {
+  0%, 14% { transform: translate3d(0, 0, 0); }
+  25%, 39% { transform: translate3d(0, -12.5%, 0); }
+  50%, 64% { transform: translate3d(0, -25%, 0); }
+  75%, 89% { transform: translate3d(0, -37.5%, 0); }
+  100% { transform: translate3d(0, -50%, 0); }
+}
+@keyframes splash-down {
+  0%, 39% { transform: translate3d(0, -50%, 0); }
+  50%, 64% { transform: translate3d(0, -33.333%, 0); }
+  75%, 89% { transform: translate3d(0, -16.667%, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes splash-enter {
+  from { transform: translate3d(0, 55%, 0); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+/* A finger grabs (slight ease in), flicks, then the list glides to rest */
+.splash-up { animation: splash-up 11s cubic-bezier(0.55, 0, 0.12, 1) 1.1s infinite; }
+.splash-down { animation: splash-down 11s cubic-bezier(0.55, 0, 0.12, 1) 1.1s infinite; transform: translate3d(0, -50%, 0); }
+.splash-enter { animation: splash-enter 1.1s var(--ease-out-soft) both; }
+/* Tagline letters: each fades up out of a soft blur, quickly staggered */
+@keyframes letter-in {
+  from { opacity: 0; filter: blur(6px); transform: translate3d(0, 0.12em, 0); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+.letter-in { display: inline-block; animation: letter-in 1.2s cubic-bezier(0.33, 1, 0.68, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .splash-up, .splash-down, .splash-enter, .letter-in { animation: none; }
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1, h2, h3, h4 { @apply font-display; letter-spacing: -0.02em; }
+  :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 3px; border-radius: 12px; }
+  img { user-select: none; -webkit-user-drag: none; }
+}
+
+/* Draft 2 surfaces: pages call useWhiteSurface() to switch the whole page to white. */
+html[data-surface='white'] body,
+html[data-surface='white'] .app-shell {
+  background-color: #fff;
+}
+
+@layer utilities {
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .pb-safe-nav { padding-bottom: calc(env(safe-area-inset-bottom) + 7.5rem); }
+  .press { transition: transform 0.18s var(--ease-out-soft); }
+  .press:active { transform: scale(0.97); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
