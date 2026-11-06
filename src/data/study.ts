@@ -1,9 +1,12 @@
 import type { LanguageCode } from './languages'
+import type { LevelId } from './levels'
 
 type Example = [text: string, translation: string]
 
 export interface GrammarTopic {
   id: string
+  /** CEFR level this guide belongs to. Defaults to A1. */
+  level?: LevelId
   title: string
   summary: string
   points: string[]
@@ -12,6 +15,8 @@ export interface GrammarTopic {
 
 export interface SoundGuide {
   id: string
+  /** CEFR level this guide belongs to. Defaults to A1. */
+  level?: LevelId
   title: string
   tip: string
   examples: Example[]
@@ -173,3 +178,9 @@ export const SOUNDS: Record<LanguageCode, SoundGuide[]> = {
     { id: 'dh', title: 'dh and th', tip: 'dh is the “th” in “this”; th is the “th” in “think”.', examples: [['Tafadhali', 'Please'], ['Thelathini', 'Thirty']] },
   ],
 }
+
+/** Grammar guides for one level. Content API integration point. */
+export const grammarFor = (lang: LanguageCode, level: LevelId) => GRAMMAR[lang].filter((t) => (t.level ?? 'A1') === level)
+
+/** Pronunciation guides for one level. */
+export const soundsFor = (lang: LanguageCode, level: LevelId) => SOUNDS[lang].filter((t) => (t.level ?? 'A1') === level)

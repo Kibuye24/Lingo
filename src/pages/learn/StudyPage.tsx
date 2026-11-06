@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Check, ChevronDown, Search, Turtle, Volume2 } from 'lucide-react'
-import { COURSES } from '@/data/course'
 import { LANGUAGES, isLanguageCode, type Language } from '@/data/languages'
-import { GRAMMAR, SOUNDS } from '@/data/study'
+import { levelLessons, levelModules, type LevelId } from '@/data/levels'
+import { grammarFor, soundsFor } from '@/data/study'
 import { useLearner } from '@/state/learner'
 import { useSpeech } from '@/lib/speech'
+import { nearestWithContent, useStudyLevel } from '@/lib/studyLevel'
+import { LevelComingSoon, LevelPills } from '@/components/learning/LevelPills'
 import { cn } from '@/lib/cn'
 import { STUDY, type StudyKind } from '@/components/learning/StudySection'
 import { D2, StudyHeading, StudyShell, StudyTitle } from '@/components/brand/StudyShell'
@@ -24,19 +26,42 @@ export function StudyPage() {
   const speech = useSpeech(language?.locale ?? 'en')
   if (!language || !isStudyKind(kind) || kind === 'vocabulary') return <NotFound />
 
+  return <StudyBody language={language} kind={kind} speech={speech} />
+}
+
+/** How much material each kind has at a level (drives the switcher and the count line). */
+function countAt(kind: Exclude<StudyKind, 'vocabulary'>, lang: Language['code'], level: LevelId) {
+  if (kind === 'grammar') return grammarFor(lang, level).length
+  if (kind === 'pronunciation') return soundsFor(lang, level).length
+  return levelLessons(lang, level).length
+}
+
+const NOUN = { grammar: ['guide', 'guides', 'grammar'], pronunciation: ['sound', 'sounds', 'pronunciation'], phrases: ['situation', 'situations', 'phrasebook'] } as const
+
+function StudyBody({ language, kind, speech }: { language: Language; kind: Exclude<StudyKind, 'vocabulary'>; speech: Speech }) {
+  const { level, setLevel, mine } = useStudyLevel(language.code)
   const meta = STUDY[kind]
-  const count = kind === 'grammar' ? `${GRAMMAR[language.code].length} guides` : kind === 'pronunciation' ? `${SOUNDS[language.code].length} sounds` : null
+  const has = (l: LevelId) => countAt(kind, language.code, l) > 0
+  const n = countAt(kind, language.code, level)
+  const [one, many, what] = NOUN[kind]
 
   return (
     <StudyShell label="Study">
-      <StudyTitle context={`${language.name}${count ? ` · ${count}` : ''}`} title={meta.title} blurb={`${meta.blurb}.`} />
-      {!speech.available && kind !== 'grammar' && (
+      <StudyTitle context={`${language.name} · ${level}${n ? ` · ${n} ${n === 1 ? one : many}` : ''}`} title={meta.title} blurb={`${meta.blurb}.`} />
+      <LevelPills value={level} mine={mine} hasContent={has} onChange={setLevel} />
+      {!speech.available && kind !== 'grammar' && n > 0 && (
         <p className="mt-4 text-[13px] text-muted">Audio plays with your device’s {language.name} voice — none is installed in this browser yet.</p>
       )}
-      <div className="mt-12">
-        {kind === 'phrases' && <Phrases language={language} speech={speech} />}
-        {kind === 'grammar' && <Grammar language={language} speech={speech} />}
-        {kind === 'pronunciation' && <Pronunciation language={language} speech={speech} />}
+      <div key={level} className="mt-10 animate-rise">
+        {n === 0 ? (
+          <LevelComingSoon level={level} what={what} fallback={nearestWithContent(level, has)} onFallback={setLevel} />
+        ) : (
+          <>
+            {kind === 'phrases' && <Phrases language={language} speech={speech} level={level} />}
+            {kind === 'grammar' && <Grammar language={language} speech={speech} level={level} />}
+            {kind === 'pronunciation' && <Pronunciation language={language} speech={speech} level={level} />}
+          </>
+        )}
       </div>
     </StudyShell>
   )
@@ -79,17 +104,17 @@ function LineRow({ p, language, speech, learned, slow, surface = D2.cream }: { p
 }
 
 /** Phrasebook: every phrase in the course, searchable, grouped by situation. */
-function Phrases({ language, speech }: { language: Language; speech: Speech }) {
+function Phrases({ language, speech, level }: { language: Language; speech: Speech; level: LevelId }) {
   const { state } = useLearner()
   const [q, setQ] = useState('')
   const done = new Set(state.languages[language.code]?.completedLessons ?? [])
   const groups = useMemo(() => {
     const needle = fold(q.trim())
-    return COURSES[language.code]
+    return levelModules(language.code, level)
       .flatMap((m) => m.lessons.map((l) => ({ m, l })))
       .map(({ m, l }) => ({ m, l, phrases: l.phrases.filter((p) => !needle || fold(p.text).includes(needle) || fold(p.translation).includes(needle)) }))
       .filter((g) => g.phrases.length)
-  }, [q, language.code])
+  }, [q, language.code, level])
 
   return (
     <>
@@ -123,8 +148,8 @@ function Phrases({ language, speech }: { language: Language; speech: Speech }) {
   )
 }
 
-function Grammar({ language, speech }: { language: Language; speech: Speech }) {
-  const topics = GRAMMAR[language.code]
+function Grammar({ language, speech, level }: { language: Language; speech: Speech; level: LevelId }) {
+  const topics = grammarFor(language.code, level)
   const [open, setOpen] = useState<string | null>(topics[0]?.id ?? null)
   return (
     <ul className="space-y-2.5">
@@ -164,10 +189,10 @@ function Grammar({ language, speech }: { language: Language; speech: Speech }) {
   )
 }
 
-function Pronunciation({ language, speech }: { language: Language; speech: Speech }) {
+function Pronunciation({ language, speech, level }: { language: Language; speech: Speech; level: LevelId }) {
   return (
     <div className="space-y-12">
-      {SOUNDS[language.code].map((s) => (
+      {soundsFor(language.code, level).map((s) => (
         <section key={s.id}>
           <StudyHeading>{s.title}</StudyHeading>
           <p className="-mt-1 mb-4 text-[15px] leading-relaxed text-muted">{s.tip}</p>

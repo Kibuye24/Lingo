@@ -1,5 +1,6 @@
 import { Briefcase, Bus, Hash, House, Palette, PersonStanding, Shirt, Smile, Trees, UsersRound, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import type { LanguageCode } from './languages'
+import type { LevelId } from './levels'
 
 export type ThemeId = 'numbers' | 'colours' | 'family' | 'food' | 'body' | 'clothing' | 'home' | 'transport' | 'work' | 'nature' | 'emotions'
 
@@ -15,24 +16,27 @@ export interface VocabTheme {
   /** Name in the language being learned */
   name: string
   icon: LucideIcon
+  /** CEFR level the theme is pitched at */
+  level: LevelId
   tone: 'lilac' | 'peach'
   /** Empty while the theme is still being written */
   words: VocabWord[]
   sentences: VocabWord[]
 }
 
-const META: { id: ThemeId; title: string; icon: LucideIcon }[] = [
-  { id: 'numbers', title: 'Numbers', icon: Hash },
-  { id: 'colours', title: 'Colours', icon: Palette },
-  { id: 'family', title: 'Family', icon: UsersRound },
-  { id: 'food', title: 'Food and drink', icon: UtensilsCrossed },
-  { id: 'body', title: 'The body', icon: PersonStanding },
-  { id: 'clothing', title: 'Clothing', icon: Shirt },
-  { id: 'home', title: 'At home', icon: House },
-  { id: 'transport', title: 'Transport', icon: Bus },
-  { id: 'work', title: 'At work', icon: Briefcase },
-  { id: 'nature', title: 'Nature', icon: Trees },
-  { id: 'emotions', title: 'Emotions', icon: Smile },
+/** Each theme is pitched at a CEFR level — work, nature and feelings come a step later. */
+const META: { id: ThemeId; title: string; icon: LucideIcon; level: LevelId }[] = [
+  { id: 'numbers', title: 'Numbers', icon: Hash, level: 'A1' },
+  { id: 'colours', title: 'Colours', icon: Palette, level: 'A1' },
+  { id: 'family', title: 'Family', icon: UsersRound, level: 'A1' },
+  { id: 'food', title: 'Food and drink', icon: UtensilsCrossed, level: 'A1' },
+  { id: 'body', title: 'The body', icon: PersonStanding, level: 'A1' },
+  { id: 'clothing', title: 'Clothing', icon: Shirt, level: 'A1' },
+  { id: 'home', title: 'At home', icon: House, level: 'A1' },
+  { id: 'transport', title: 'Transport', icon: Bus, level: 'A1' },
+  { id: 'work', title: 'At work', icon: Briefcase, level: 'A2' },
+  { id: 'nature', title: 'Nature', icon: Trees, level: 'A2' },
+  { id: 'emotions', title: 'Emotions', icon: Smile, level: 'A2' },
 ]
 
 const NAMES: Record<LanguageCode, Record<ThemeId, string>> = {
@@ -139,3 +143,6 @@ export function vocabThemes(lang: LanguageCode): VocabTheme[] {
 }
 
 export const getTheme = (lang: LanguageCode, id: string) => vocabThemes(lang).find((t) => t.id === id)
+
+/** Themes pitched at one level. */
+export const vocabThemesFor = (lang: LanguageCode, level: LevelId) => vocabThemes(lang).filter((t) => t.level === level)

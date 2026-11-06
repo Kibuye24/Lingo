@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { getLesson } from '@/data/course'
 import { isLanguageCode, type LanguageCode } from '@/data/languages'
+import type { LevelId } from '@/data/levels'
 import { snapshot, type CourseSnapshot } from '@/lib/progress'
 
 /**
@@ -27,6 +28,8 @@ export interface LearnerState {
   startedLanguages?: LanguageCode[]
   /** Languages where they've said Home's "first phrase" out loud — Home then shows Practice out loud. */
   triedFirstPhrase?: LanguageCode[]
+  /** Starting level from onboarding ("How much French do you know?"), per language. */
+  placement?: Partial<Record<LanguageCode, LevelId>>
 }
 
 const STORAGE_KEY = 'lingo.learner.v2'
@@ -63,6 +66,8 @@ interface LearnerApi {
   markStarted: (code: LanguageCode) => void
   /** Record that they've said the first phrase out loud. */
   markTriedFirstPhrase: (code: LanguageCode) => void
+  /** Save the level someone says they're starting at. */
+  setPlacement: (code: LanguageCode, level: LevelId) => void
   /** Clears all learning data on this device. */
   reset: () => void
 }
@@ -133,6 +138,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
     setState((s) => (s.triedFirstPhrase?.includes(code) ? s : { ...s, triedFirstPhrase: [...(s.triedFirstPhrase ?? []), code] }))
   }, [])
 
+  const setPlacement = useCallback((code: LanguageCode, level: LevelId) => {
+    setState((s) => ({ ...s, placement: { ...s.placement, [code]: level } }))
+  }, [])
+
   const api = useMemo<LearnerApi>(() => {
     const enrolled = Object.values(state.languages).filter(Boolean) as LanguageProgress[]
     const active = state.activeLanguage ? (state.languages[state.activeLanguage] ?? null) : null
@@ -150,9 +159,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
       updateProfile: (patch) => setState((s) => ({ ...s, ...(patch.name !== undefined ? { name: patch.name.trim() } : {}) })),
       markStarted,
       markTriedFirstPhrase,
+      setPlacement,
       reset: () => setState(EMPTY),
     }
-  }, [state, setActiveLanguage, enroll, completeLesson, logPractice, markStarted, markTriedFirstPhrase])
+  }, [state, setActiveLanguage, enroll, completeLesson, logPractice, markStarted, markTriedFirstPhrase, setPlacement])
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

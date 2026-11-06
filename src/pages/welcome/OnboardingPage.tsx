@@ -7,6 +7,7 @@ import { useLearner } from '@/state/learner'
 import { useSettings, type Settings } from '@/lib/settings'
 import { useSpeech } from '@/lib/speech'
 import { isSignedIn, saveOnboarding } from '@/lib/account'
+import { PLACEMENT } from '@/lib/studyLevel'
 import { cn } from '@/lib/cn'
 import { Flag } from '@/components/ui/Flag'
 import { MicButton, useMockListening } from '@/components/brand/MicButton'
@@ -41,7 +42,7 @@ const TOTAL = 5
 /** Right after sign up: four quick questions, then say your first word out loud. Skippable at any step. */
 export function OnboardingPage() {
   const navigate = useNavigate()
-  const { enroll, setActiveLanguage } = useLearner()
+  const { enroll, setActiveLanguage, setPlacement } = useLearner()
   const { settings, update } = useSettings()
   const [step, setStep] = useState(1)
   const [lang, setLang] = useState<LanguageCode | null>(null)
@@ -61,6 +62,8 @@ export function OnboardingPage() {
     if (lang && step > 1) {
       enroll([lang])
       setActiveLanguage(lang)
+      // Their answer to "How much … do you know?" sets the level Study opens at
+      if (start && step > 3) setPlacement(lang, PLACEMENT[start] ?? 'A1')
     }
     update({ dailyGoal: goal })
     saveOnboarding({ reasons, start: start ?? undefined })

@@ -1,8 +1,11 @@
 import { Link, useParams } from 'react-router-dom'
 import { ArrowRight, Check } from 'lucide-react'
-import { LANGUAGES, isLanguageCode } from '@/data/languages'
-import { vocabThemes } from '@/data/vocabulary'
+import { LANGUAGES, isLanguageCode, type LanguageCode } from '@/data/languages'
+import type { LevelId } from '@/data/levels'
+import { vocabThemesFor } from '@/data/vocabulary'
 import { useVocabProgress } from '@/lib/useVocabProgress'
+import { nearestWithContent, useStudyLevel } from '@/lib/studyLevel'
+import { LevelComingSoon, LevelPills } from '@/components/learning/LevelPills'
 import { cn } from '@/lib/cn'
 import { D2, StudyHeading, StudyShell, StudyTitle } from '@/components/brand/StudyShell'
 import { NotFound } from '@/pages/NotFound'
@@ -19,22 +22,33 @@ export const THEME_TINTS = [
 
 export function VocabularyPage() {
   const { lang } = useParams()
-  const ok = isLanguageCode(lang)
-  const { done } = useVocabProgress(ok ? lang : 'fr')
-  if (!ok) return <NotFound />
+  if (!isLanguageCode(lang)) return <NotFound />
+  return <Vocabulary lang={lang} />
+}
 
+function Vocabulary({ lang }: { lang: LanguageCode }) {
+  const { done } = useVocabProgress(lang)
+  const { level, setLevel, mine } = useStudyLevel(lang)
   const language = LANGUAGES[lang]
-  const themes = vocabThemes(lang)
+  const has = (l: LevelId) => vocabThemesFor(lang, l).length > 0
+  const themes = vocabThemesFor(lang, level)
   const ready = themes.filter((t) => t.words.length)
   const finished = ready.filter((t) => done.includes(t.id))
   const wordsPractised = finished.reduce((n, t) => n + t.words.length, 0)
 
   return (
     <StudyShell label="Study">
-      <StudyTitle context={`${language.name} · ${TITLE[lang]}`} title="Vocabulary" blurb="Essential words, organised by theme." />
+      <StudyTitle context={`${language.name} · ${TITLE[lang]} · ${level}`} title="Vocabulary" blurb="Essential words, organised by theme." />
+      <LevelPills value={level} mine={mine} hasContent={has} onChange={setLevel} />
 
+      {themes.length === 0 ? (
+        <div className="mt-10 animate-rise">
+          <LevelComingSoon level={level} what="vocabulary" fallback={nearestWithContent(level, has)} onFallback={setLevel} />
+        </div>
+      ) : (
+      <div key={level} className="animate-rise">
       {/* Progress — one segment per theme */}
-      <div className="mt-8">
+      {ready.length > 0 && <div className="mt-10">
         <div className="flex gap-1" role="progressbar" aria-label="Themes completed" aria-valuemin={0} aria-valuemax={ready.length} aria-valuenow={finished.length}>
           {ready.map((t) => (
             <span key={t.id} className={cn('h-1.5 flex-1 rounded-full', done.includes(t.id) ? 'bg-brand-500' : 'bg-[#EEECE8]')} />
@@ -43,7 +57,7 @@ export function VocabularyPage() {
         <p className="mt-2.5 text-[13px] text-muted">
           {finished.length} of {ready.length} themes · {wordsPractised} words practised
         </p>
-      </div>
+      </div>}
 
       <section aria-labelledby="themes-h" className="mt-14">
         <StudyHeading id="themes-h" aside={<span className="text-[13px] text-muted">{themes.length} themes</span>}>
@@ -89,6 +103,8 @@ export function VocabularyPage() {
           })}
         </ul>
       </section>
+      </div>
+      )}
     </StudyShell>
   )
 }
