@@ -121,7 +121,7 @@ function Welcome({ lang }: { lang: LanguageCode }) {
       ) : (
         firstPhrase && (
           <section aria-labelledby="new-first" className="mt-16">
-            <Heading id="new-first">Try your first phrase</Heading>
+            <Heading id="new-first">Practice out loud</Heading>
             <SpeakAloudCard
               surface="quiet"
               phrase={firstPhrase}
