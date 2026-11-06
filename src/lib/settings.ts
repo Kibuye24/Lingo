@@ -11,7 +11,7 @@ export interface Settings {
   /** Speak new phrases automatically in lessons */
   autoplay: boolean
   /** Default pronunciation speed */
-  audioSpeed: 'normal' | 'slower'
+  audioSpeed: 'slower' | 'normal' | 'faster'
   /** Voice character that reads phrases aloud */
   voice: VoiceId
   reminder: { on: boolean; time: string }

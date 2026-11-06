@@ -85,12 +85,15 @@ export function voiceFor(locale: string, id: VoiceId) {
   return { name, lang: v.lang, matches: genderOf(v) === character.gender }
 }
 
+/** Speaking rate for Settings → Audio speed (1 = the voice's natural pace). */
+const SPEED = { slower: 0.75, normal: 0.92, faster: 1.12 } as const
+
 export function speak(text: string, locale: string, rate?: number, voiceId?: VoiceId): Promise<void> {
   const settings = getSettings()
   const character = getVoice(voiceId ?? settings.voice)
   // Default speed follows Settings → Audio speed; callers can still ask for slow playback.
   // The voice character then nudges pace and pitch.
-  const r = (rate ?? (settings.audioSpeed === 'slower' ? 0.75 : 0.92)) * character.pace
+  const r = (rate ?? SPEED[settings.audioSpeed] ?? SPEED.normal) * character.pace
   return new Promise((resolve) => {
     const voice = pickVoice(locale, character)
     if (!supported || !voice) return resolve()

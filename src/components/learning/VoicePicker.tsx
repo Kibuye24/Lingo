@@ -129,6 +129,7 @@ export function DeviceVoiceTip({ lang, available }: { lang: LanguageCode; availa
 /** Pick who reads phrases aloud. Tapping a character selects it and plays a short hello. */
 export function VoicePicker({ value, onChange, lang, available }: { value: VoiceId; onChange: (v: VoiceId) => void; lang: LanguageCode; available: boolean }) {
   const [playing, setPlaying] = useState<VoiceId | null>(null)
+  const [expanded, setExpanded] = useState<VoiceId | null>(null)
   const language = LANGUAGES[lang]
 
   const preview = async (id: VoiceId, name: string) => {
@@ -138,54 +139,70 @@ export function VoicePicker({ value, onChange, lang, available }: { value: Voice
     setPlaying((p) => (p === id ? null : p))
   }
 
+  /** Which voice on this device they use — honest when it can't match. */
+  const deviceLine = (v: (typeof VOICES)[number]) => {
+    if (!available) return null
+    const d = voiceFor(language.locale, v.id)
+    if (!d) return null
+    const region = d.lang.split(/[-_]/)[1]
+    const accent = region && !language.locale.endsWith(region) ? ` · ${region} accent` : ''
+    return d.matches ? `Voice: ${d.name}${accent}` : `No ${v.gender} ${language.name} voice on this device — using ${d.name}`
+  }
+
+  // Compact list: name + vibe per row; the chevron reveals who it suits and the device voice
   return (
-    <div role="radiogroup" aria-label="Voice" className="grid grid-cols-2 gap-2.5">
+    <ul role="radiogroup" aria-label="Voice" className="divide-y divide-[#F0EDE8] overflow-hidden rounded-[18px] bg-white ring-1 ring-black/[0.04]">
       {VOICES.map((v) => {
         const on = value === v.id
+        const isOpen = expanded === v.id
+        const device = deviceLine(v)
         return (
-          <button
-            key={v.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => {
-              onChange(v.id)
-              void preview(v.id, v.name)
-            }}
-            className={cn(
-              'press relative flex flex-col items-start rounded-[20px] bg-white p-4 text-left transition-shadow',
-              on ? 'ring-2 ring-brand-400' : 'ring-1 ring-black/[0.04] hover:ring-black/[0.08]',
+          <li key={v.id}>
+            <div className="flex items-center">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  onChange(v.id)
+                  void preview(v.id, v.name)
+                }}
+                className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3.5 text-left"
+              >
+                <span className={cn('grid size-9 shrink-0 place-items-center rounded-full font-display text-[15px] font-extrabold', v.tint)}>{v.name[0]}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-[15px] font-bold">
+                    {v.name}
+                    {playing === v.id && <Volume2 aria-label="Playing a preview" className="size-3.5 text-brand-500" />}
+                  </span>
+                  <span className="block truncate text-[13px] text-muted">{v.vibe}</span>
+                </span>
+                <span
+                  aria-hidden
+                  className={cn('grid size-5 shrink-0 place-items-center rounded-full transition-colors', on ? 'bg-brand-500 text-white' : 'ring-1 ring-[#DDD9D3]')}
+                >
+                  {on && <Check className="size-3" strokeWidth={3} />}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpanded(isOpen ? null : v.id)}
+                aria-expanded={isOpen}
+                aria-label={`${isOpen ? 'Hide' : 'Show'} details for ${v.name}`}
+                className="grid size-11 shrink-0 place-items-center text-muted transition-colors hover:text-ink"
+              >
+                <ChevronDown className={cn('size-4 transition-transform duration-300', isOpen && 'rotate-180')} />
+              </button>
+            </div>
+            {isOpen && (
+              <div className="animate-rise pr-4 pb-3.5 pl-[60px] text-[13px] leading-snug">
+                <p className="text-ink-soft">{v.blurb}</p>
+                {device && <p className="mt-1 text-[12px] text-muted">{device}</p>}
+              </div>
             )}
-          >
-            <span className="flex w-full items-center justify-between">
-              <span className={cn('grid size-11 place-items-center rounded-full font-display text-[18px] font-extrabold', v.tint)}>{v.name[0]}</span>
-              {on ? (
-                <span className="grid size-6 place-items-center rounded-full bg-brand-500 text-white">
-                  <Check className="size-3.5" strokeWidth={3} />
-                </span>
-              ) : (
-                available && <Volume2 className={cn('size-4', playing === v.id ? 'text-brand-500' : 'text-muted/60')} />
-              )}
-            </span>
-            <span className="mt-3 block text-[16px] font-bold">{v.name}</span>
-            <span className="block text-[13px] font-semibold text-ink-soft">{v.vibe}</span>
-            <span className="mt-1 block text-[12px] leading-snug text-muted">{v.blurb}</span>
-            {/* Which voice on this device they use — honest when it can't match */}
-            {available && (() => {
-              const d = voiceFor(language.locale, v.id)
-              if (!d) return null
-              const region = d.lang.split(/[-_]/)[1]
-              const accent = region && !language.locale.endsWith(region) ? ` · ${region} accent` : ''
-              return (
-                <span className="mt-2 block text-[11px] leading-snug text-muted/80">
-                  {d.matches ? `Voice: ${d.name}${accent}` : `No ${v.gender} ${language.name} voice on this device — using ${d.name}`}
-                </span>
-              )
-            })()}
-            {playing === v.id && <span className="sr-only">Playing a preview</span>}
-          </button>
+          </li>
         )
       })}
-    </div>
+    </ul>
   )
 }

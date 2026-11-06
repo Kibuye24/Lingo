@@ -139,13 +139,14 @@ export function SettingsPage() {
         <Row title="Auto-play pronunciation" hint="Hear each new phrase as soon as it appears in a lesson.">
           <Toggle label="Auto-play pronunciation" checked={settings.autoplay} onChange={(v) => update({ autoplay: v })} />
         </Row>
-        <Row title="Audio speed" hint="Slower playback makes new sounds easier to catch." stacked>
+        <Row title="Audio speed" hint="Slower helps you catch new sounds; faster gets you ready for real conversation." stacked>
           <Segmented
             label="Audio speed"
             value={settings.audioSpeed}
             options={[
-              { value: 'normal', label: 'Normal' },
               { value: 'slower', label: 'Slower' },
+              { value: 'normal', label: 'Normal' },
+              { value: 'faster', label: 'Faster' },
             ]}
             onChange={(v) => update({ audioSpeed: v })}
           />
