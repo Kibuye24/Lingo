@@ -6,7 +6,7 @@ import { currentLevel } from '@/lib/progress'
 import { useSettings, type Settings } from '@/lib/settings'
 import { getAccount, signOut } from '@/lib/account'
 import { useSpeech } from '@/lib/speech'
-import { VoicePicker } from '@/components/learning/VoicePicker'
+import { DeviceVoiceTip, VoicePicker } from '@/components/learning/VoicePicker'
 import { useLearner } from '@/state/learner'
 import { cn } from '@/lib/cn'
 import { Flag } from '@/components/ui/Flag'
@@ -130,10 +130,11 @@ export function SettingsPage() {
       <Group id="s-audio" title="Audio">
         <Row
           title="Voice"
-          hint={voiceReady ? 'Who reads phrases out loud. Tap one to hear them.' : `Who reads phrases out loud. Previews need a ${LANGUAGES[voiceLang].name} voice on this device.`}
+          hint={voiceReady ? 'Who reads phrases out loud. Tap one to hear them.' : 'Who reads phrases out loud.'}
           stacked
         >
           <VoicePicker value={settings.voice} onChange={(v) => update({ voice: v })} lang={voiceLang} available={voiceReady} />
+          <DeviceVoiceTip lang={voiceLang} available={voiceReady} />
         </Row>
         <Row title="Auto-play pronunciation" hint="Hear each new phrase as soon as it appears in a lesson.">
           <Toggle label="Auto-play pronunciation" checked={settings.autoplay} onChange={(v) => update({ autoplay: v })} />
