@@ -41,6 +41,8 @@ interface Props {
   onAnother?: () => void
   /** 'peach' or 'quiet' — a near-white card for calmer layouts (Home) */
   surface?: 'peach' | 'quiet'
+  /** Called each time they finish saying it */
+  onSaid?: () => void
 }
 
 /**
@@ -48,7 +50,7 @@ interface Props {
  * UI ONLY: the mic button shows a listening state but does not record yet — speech
  * recognition / pronunciation scoring plugs in at `startListening` / `stopListening`.
  */
-export function SpeakAloudCard({ phrase, language, speech, label = 'Phrase of the day', onAnother, surface = 'peach' }: Props) {
+export function SpeakAloudCard({ phrase, language, speech, label = 'Phrase of the day', onAnother, surface = 'peach', onSaid }: Props) {
   const [listening, setListening] = useState(false)
   const [count, bump] = useDailyCount(phrase.id)
   const done = count >= GOAL
@@ -56,6 +58,7 @@ export function SpeakAloudCard({ phrase, language, speech, label = 'Phrase of th
   const stopListening = () => {
     setListening(false)
     bump()
+    onSaid?.()
   }
   const startListening = () => setListening(true)
 

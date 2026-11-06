@@ -1,11 +1,14 @@
 /** Home sections shared by the returning and new-learner versions of Home. */
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Play } from 'lucide-react'
 import { COURSES, allLessons } from '@/data/course'
 import { LANGUAGES, type LanguageCode } from '@/data/languages'
+import { phraseOfTheDay } from '@/data/phraseOfTheDay'
 import { useLearner } from '@/state/learner'
+import { useSpeech } from '@/lib/speech'
 import { cn } from '@/lib/cn'
+import { SpeakAloudCard } from '@/components/learning/SpeakAloudCard'
 import { Heading } from './parts'
 
 const GRAMMAR_HOOK: Record<LanguageCode, string> = { fr: 'tu / vous', es: 'tú / usted', de: 'du / Sie', it: 'tu / Lei', nl: 'jij / u', sw: 'mtu / watu' }
@@ -55,6 +58,32 @@ export function StudyEssentials({ lang, avoidPhraseId }: { lang: LanguageCode; a
     </section>
   )
 }
+
+/** Practice out loud — today's phrase, with "Another" for a new one. */
+export function PracticeOutLoud({ lang }: { lang: LanguageCode }) {
+  const [another, setAnother] = useState(0)
+  const language = LANGUAGES[lang]
+  const speech = useSpeech(language.locale)
+  const daily = useMemo(() => phraseOfTheDay(lang, new Date(), another), [lang, another])
+  if (!daily) return null
+  return (
+    <section aria-labelledby="home-practice" className="mt-16">
+      <Heading id="home-practice">Practice out loud</Heading>
+      <SpeakAloudCard
+        key={daily.phrase.id}
+        surface="quiet"
+        phrase={daily.phrase}
+        language={language}
+        speech={speech}
+        label={another ? 'Another phrase' : 'Phrase of the day'}
+        onAnother={() => setAnother((n) => n + 1)}
+      />
+    </section>
+  )
+}
+
+/** Today's phrase id — so Study's sample phrase can avoid repeating it. */
+export const dailyPhraseId = (lang: LanguageCode) => phraseOfTheDay(lang, new Date(), 0)?.phrase.id
 
 /** Up next — a calm numbered list of the next unfinished lessons. */
 export function UpNext({ lang, skip = 0 }: { lang: LanguageCode; /** Leave out the first N (e.g. the lesson already featured above) */ skip?: number }) {

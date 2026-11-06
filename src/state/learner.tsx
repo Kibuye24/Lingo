@@ -25,6 +25,8 @@ export interface LearnerState {
   minutesByDay: Record<string, number>
   /** Languages where a lesson has been opened at least once — Home shows more once you’ve begun. */
   startedLanguages?: LanguageCode[]
+  /** Languages where they've said Home's "first phrase" out loud — Home then shows Practice out loud. */
+  triedFirstPhrase?: LanguageCode[]
 }
 
 const STORAGE_KEY = 'lingo.learner.v2'
@@ -59,6 +61,8 @@ interface LearnerApi {
   updateProfile: (patch: { name?: string }) => void
   /** Record that a lesson in this language has been opened. */
   markStarted: (code: LanguageCode) => void
+  /** Record that they've said the first phrase out loud. */
+  markTriedFirstPhrase: (code: LanguageCode) => void
   /** Clears all learning data on this device. */
   reset: () => void
 }
@@ -125,6 +129,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
     setState((s) => (s.startedLanguages?.includes(code) ? s : { ...s, startedLanguages: [...(s.startedLanguages ?? []), code] }))
   }, [])
 
+  const markTriedFirstPhrase = useCallback((code: LanguageCode) => {
+    setState((s) => (s.triedFirstPhrase?.includes(code) ? s : { ...s, triedFirstPhrase: [...(s.triedFirstPhrase ?? []), code] }))
+  }, [])
+
   const api = useMemo<LearnerApi>(() => {
     const enrolled = Object.values(state.languages).filter(Boolean) as LanguageProgress[]
     const active = state.activeLanguage ? (state.languages[state.activeLanguage] ?? null) : null
@@ -141,9 +149,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
       course: (code) => snapshot(code, state.languages[code]?.completedLessons ?? []),
       updateProfile: (patch) => setState((s) => ({ ...s, ...(patch.name !== undefined ? { name: patch.name.trim() } : {}) })),
       markStarted,
+      markTriedFirstPhrase,
       reset: () => setState(EMPTY),
     }
-  }, [state, setActiveLanguage, enroll, completeLesson, logPractice, markStarted])
+  }, [state, setActiveLanguage, enroll, completeLesson, logPractice, markStarted, markTriedFirstPhrase])
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

@@ -2,17 +2,13 @@
  * Home — the learning dashboard. White background, one column, generous spacing, quiet tints,
  * and a single focal image (the Continue card with the landmark breaking out of it).
  */
-import { useMemo, useState } from 'react'
 import { LANGUAGES, type LanguageCode } from '@/data/languages'
-import { phraseOfTheDay } from '@/data/phraseOfTheDay'
 import { currentLevel, levelProgress } from '@/lib/progress'
-import { useSpeech } from '@/lib/speech'
 import { useWhiteSurface } from '@/lib/useWhiteSurface'
 import { useLearner } from '@/state/learner'
 import { ContinueCard } from '@/components/learning/ContinueCard'
-import { SpeakAloudCard } from '@/components/learning/SpeakAloudCard'
-import { greeting, Heading, HomeHeader } from './parts'
-import { StudyEssentials, UpNext } from './sections'
+import { greeting, HomeHeader } from './parts'
+import { dailyPhraseId, PracticeOutLoud, StudyEssentials, UpNext } from './sections'
 import { NewUserHome } from './NewUserHome'
 
 export function HomePage() {
@@ -26,17 +22,13 @@ export function HomePage() {
 
 function ReturningHome({ lang }: { lang: LanguageCode }) {
   const { state } = useLearner()
-  const [another, setAnother] = useState(0)
   const language = LANGUAGES[lang]
-  const speech = useSpeech(language.locale)
 
   const completed = state.languages[lang]?.completedLessons ?? []
   const level = currentLevel(lang, completed)
   const p = levelProgress(lang, level, completed)
   const module = p.modules[p.moduleIndex - 1] ?? p.modules[0]
   const moduleDone = module ? module.lessons.filter((l) => completed.includes(l.id)).length : 0
-
-  const daily = useMemo(() => phraseOfTheDay(lang, new Date(), another), [lang, another])
 
   return (
     <div className="mx-auto max-w-[720px] px-6 sm:px-8">
@@ -71,23 +63,10 @@ function ReturningHome({ lang }: { lang: LanguageCode }) {
         </div>
       )}
 
-      <StudyEssentials lang={lang} avoidPhraseId={daily?.phrase.id} />
+      {/* Practice sits above Study, same as on the new-learner Home once they've tried a phrase */}
+      <PracticeOutLoud lang={lang} />
 
-      {/* Practice out loud */}
-      {daily && (
-        <section aria-labelledby="d2-practice" className="mt-16">
-          <Heading id="d2-practice">Practice out loud</Heading>
-          <SpeakAloudCard
-            key={daily.phrase.id}
-            surface="quiet"
-            phrase={daily.phrase}
-            language={language}
-            speech={speech}
-            label={another ? 'Another phrase' : 'Phrase of the day'}
-            onAnother={() => setAnother((n) => n + 1)}
-          />
-        </section>
-      )}
+      <StudyEssentials lang={lang} avoidPhraseId={dailyPhraseId(lang)} />
 
       <UpNext lang={lang} />
     </div>

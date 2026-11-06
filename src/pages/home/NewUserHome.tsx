@@ -3,6 +3,7 @@
  * points at the very first lesson and a first phrase to say out loud. Once a lesson has been
  * opened, Study the essentials and Up next join in.
  */
+import { useState } from 'react'
 import { COURSES, allLessons } from '@/data/course'
 import { LANGUAGES, LANGUAGE_ORDER, type LanguageCode } from '@/data/languages'
 import { useLearner } from '@/state/learner'
@@ -11,7 +12,7 @@ import { Flag } from '@/components/ui/Flag'
 import { ContinueCard } from '@/components/learning/ContinueCard'
 import { SpeakAloudCard } from '@/components/learning/SpeakAloudCard'
 import { greeting, Heading, HomeHeader } from './parts'
-import { StudyEssentials, UpNext } from './sections'
+import { dailyPhraseId, PracticeOutLoud, StudyEssentials, UpNext } from './sections'
 
 export function NewUserHome() {
   const { state } = useLearner()
@@ -71,9 +72,12 @@ function PickLanguage() {
 }
 
 function Welcome({ lang }: { lang: LanguageCode }) {
-  const { state } = useLearner()
+  const { state, markTriedFirstPhrase } = useLearner()
   const language = LANGUAGES[lang]
   const speech = useSpeech(language.locale)
+  // Read once per visit, so the card they're speaking into doesn't vanish mid-try;
+  // next time they're on Home it has become Practice out loud.
+  const [triedFirst] = useState(() => !!state.triedFirstPhrase?.includes(lang))
 
   const lessons = allLessons(lang)
   const first = lessons[0]
@@ -111,18 +115,29 @@ function Welcome({ lang }: { lang: LanguageCode }) {
         </div>
       )}
 
-      {/* First phrase, out loud */}
-      {firstPhrase && (
-        <section aria-labelledby="new-first" className="mt-16">
-          <Heading id="new-first">Try your first phrase</Heading>
-          <SpeakAloudCard surface="quiet" phrase={firstPhrase} language={language} speech={speech} label="Your first phrase" />
-        </section>
+      {/* First phrase, out loud — becomes Practice out loud once they've tried it */}
+      {triedFirst ? (
+        <PracticeOutLoud lang={lang} />
+      ) : (
+        firstPhrase && (
+          <section aria-labelledby="new-first" className="mt-16">
+            <Heading id="new-first">Try your first phrase</Heading>
+            <SpeakAloudCard
+              surface="quiet"
+              phrase={firstPhrase}
+              language={language}
+              speech={speech}
+              label="Your first phrase"
+              onSaid={() => markTriedFirstPhrase(lang)}
+            />
+          </section>
+        )
       )}
 
       {/* After they've opened a lesson, the rest of Home joins in */}
       {state.startedLanguages?.includes(lang) && (
         <>
-          <StudyEssentials lang={lang} avoidPhraseId={firstPhrase?.id} />
+          <StudyEssentials lang={lang} avoidPhraseId={triedFirst ? dailyPhraseId(lang) : firstPhrase?.id} />
           {/* Lesson 1 is already the card above */}
           <UpNext lang={lang} skip={1} />
         </>
