@@ -1,7 +1,7 @@
 /**
  * Home for someone who hasn't finished a lesson yet: same white, single-column Home, but it
  * points at the very first lesson and a first phrase to say out loud. Once a lesson has been
- * opened, Study the essentials and Up next join in.
+ * opened, Up next joins in. Study the essentials is always there.
  */
 import { useState } from 'react'
 import { COURSES, allLessons } from '@/data/course'
@@ -134,14 +134,11 @@ function Welcome({ lang }: { lang: LanguageCode }) {
         )
       )}
 
-      {/* After they've opened a lesson, the rest of Home joins in */}
-      {state.startedLanguages?.includes(lang) && (
-        <>
-          <StudyEssentials lang={lang} avoidPhraseId={triedFirst ? dailyPhraseId(lang) : firstPhrase?.id} />
-          {/* Lesson 1 is already the card above */}
-          <UpNext lang={lang} skip={1} />
-        </>
-      )}
+      {/* Always there — another way in for people who'd rather explore than start lesson 1 */}
+      <StudyEssentials lang={lang} avoidPhraseId={triedFirst ? dailyPhraseId(lang) : firstPhrase?.id} />
+
+      {/* Once they've opened a lesson, Up next joins in (lesson 1 is already the card above) */}
+      {state.startedLanguages?.includes(lang) && <UpNext lang={lang} skip={1} />}
     </>
   )
 }
