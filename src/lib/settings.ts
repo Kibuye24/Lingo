@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { DEFAULT_VOICE, type VoiceId } from './voices'
 
 /**
  * App preferences, persisted per device. Kept separate from learning progress so a
@@ -11,6 +12,8 @@ export interface Settings {
   autoplay: boolean
   /** Default pronunciation speed */
   audioSpeed: 'normal' | 'slower'
+  /** Voice character that reads phrases aloud */
+  voice: VoiceId
   reminder: { on: boolean; time: string }
 }
 
@@ -18,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyGoal: 10,
   autoplay: true,
   audioSpeed: 'normal',
+  voice: DEFAULT_VOICE,
   reminder: { on: false, time: '19:00' },
 }
 

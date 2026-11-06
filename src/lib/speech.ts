@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getSettings } from './settings'
+import { getVoice, type VoiceId } from './voices'
 
 /**
  * Pronunciation audio via the browser's built-in speech synthesis (Web Speech API).
@@ -9,28 +10,39 @@ import { getSettings } from './settings'
  */
 const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
 
-function findVoice(locale: string) {
-  if (!supported) return undefined
-  const voices = window.speechSynthesis.getVoices()
-  const lang = locale.slice(0, 2).toLowerCase()
-  return (
-    voices.find((v) => v.lang.replace('_', '-').toLowerCase() === locale.toLowerCase() && /natural|google|premium|enhanced/i.test(v.name)) ??
-    voices.find((v) => v.lang.replace('_', '-').toLowerCase() === locale.toLowerCase()) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(lang))
-  )
+/** All device voices for a language, best first (exact locale + high-quality names lead). */
+function voicesFor(locale: string) {
+  if (!supported) return []
+  const want = locale.toLowerCase()
+  const lang = want.slice(0, 2)
+  const norm = (v: SpeechSynthesisVoice) => v.lang.replace('_', '-').toLowerCase()
+  const score = (v: SpeechSynthesisVoice) => (norm(v) === want ? 2 : 0) + (/natural|google|premium|enhanced/i.test(v.name) ? 1 : 0)
+  return window.speechSynthesis
+    .getVoices()
+    .filter((v) => norm(v).startsWith(lang))
+    .sort((a, b) => score(b) - score(a))
 }
 
-export function speak(text: string, locale: string, rate?: number): Promise<void> {
+const findVoice = (locale: string, slot = 0) => {
+  const list = voicesFor(locale)
+  return list.length ? list[slot % list.length] : undefined
+}
+
+export function speak(text: string, locale: string, rate?: number, voiceId?: VoiceId): Promise<void> {
+  const settings = getSettings()
+  const character = getVoice(voiceId ?? settings.voice)
   // Default speed follows Settings → Audio speed; callers can still ask for slow playback.
-  const r = rate ?? (getSettings().audioSpeed === 'slower' ? 0.75 : 0.92)
+  // The voice character then nudges pace and pitch.
+  const r = (rate ?? (settings.audioSpeed === 'slower' ? 0.75 : 0.92)) * character.pace
   return new Promise((resolve) => {
-    const voice = findVoice(locale)
+    const voice = findVoice(locale, character.slot)
     if (!supported || !voice) return resolve()
     window.speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(text)
     u.voice = voice
     u.lang = voice.lang
     u.rate = r
+    u.pitch = character.pitch
     u.onend = () => resolve()
     u.onerror = () => resolve()
     window.speechSynthesis.speak(u)
