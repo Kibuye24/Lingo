@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { StudyEmpty, StudyHeading, StudyTitle } from "@/components/StudyBlocks";
 import { getLanguage, languageCodes } from "@/content";
 import { levelFromSlug, levels } from "@/content/levels";
 
@@ -18,40 +19,45 @@ export default async function VerbIndex({
   const verbs = language.verbs;
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-1">
-        <Link href={`/${language.code}`} className="text-sm text-muted hover:text-accent">
-          ← Home
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Vervoeging</h1>
-        <p className="text-sm text-muted">
-          Tap a verb to see it in present, past, present-perfect and future.
-        </p>
-      </div>
+    <>
+      <StudyTitle
+        context={`${language.nameEn} · Conjugation`}
+        title="Verbs"
+        blurb="Tap a verb to see it in the present, past, perfect and future."
+      />
 
       {verbs.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-sunk px-4 py-3 text-sm text-muted">
-          Nothing here yet for this language.
-        </p>
+        <StudyEmpty
+          title="Verbs are on the way"
+          body={`We're still writing the ${language.nameEn} verb tables. The lessons and the sound lab are ready in the meantime.`}
+          href={`/${language.code}`}
+          cta="Back to home"
+        />
       ) : (
-        <div className="grid grid-cols-2 gap-2.5">
-          {verbs.map((verb, i) => {
-            const tile = `tile-${(i % 6) + 1}`;
-            return (
-              <Link
-                key={verb.id}
-                href={`/${language.code}/${slug}/werkwoorden/${verb.id}`}
-                className={`${tile} tile-bg flex flex-col gap-1 rounded-2xl p-3.5 transition-transform active:scale-95`}
-              >
-                <span className="target text-lg font-semibold leading-tight tile-fg">
-                  {verb.infinitive}
-                </span>
-                <span className="text-xs text-muted">{verb.en}</span>
-              </Link>
-            );
-          })}
-        </div>
+        <section aria-labelledby="verbs-h" className="mt-12">
+          <StudyHeading id="verbs-h" aside={`${verbs.length} verbs`}>
+            All verbs
+          </StudyHeading>
+          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {verbs.map((verb, i) => (
+              <li key={verb.id}>
+                <Link
+                  href={`/${language.code}/${slug}/werkwoorden/${verb.id}`}
+                  className={`tile-${(i % 6) + 1} tile-bg press flex min-h-[104px] flex-col rounded-[20px] p-4`}
+                >
+                  <span
+                    lang={language.locale}
+                    className="tile-fg truncate font-display text-[22px] leading-tight font-extrabold tracking-[-0.03em]"
+                  >
+                    {verb.infinitive}
+                  </span>
+                  <span className="mt-auto truncate pt-3 text-[13px] text-muted">{verb.en}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-    </div>
+    </>
   );
 }

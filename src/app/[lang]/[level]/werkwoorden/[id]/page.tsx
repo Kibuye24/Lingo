@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import VerbConjugationView from "@/components/VerbConjugationView";
+import { StudyTitle } from "@/components/StudyBlocks";
 import { getLanguage, languages } from "@/content";
 import { levelFromSlug, levels } from "@/content/levels";
 
@@ -22,18 +22,14 @@ export default async function VerbPage({
   if (!language || !level || !verb) notFound();
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <Link
-          href={`/${language.code}/${slug}/werkwoorden`}
-          className="text-sm text-muted hover:text-accent"
-        >
-          ← Vervoeging
-        </Link>
-        <h1 className="target text-4xl font-semibold tracking-tight">{verb.infinitive}</h1>
-        <p className="text-lg text-muted">{verb.en}</p>
-      </div>
+    <>
+      <StudyTitle
+        context={`${language.nameEn} · Verb`}
+        title={verb.infinitive}
+        titleLang={language.locale}
+        blurb={verb.en}
+      />
       <VerbConjugationView language={language} verb={verb} />
-    </div>
+    </>
   );
 }

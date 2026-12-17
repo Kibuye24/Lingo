@@ -3,6 +3,8 @@
 import { useState } from "react";
 import AudioButton from "./AudioButton";
 import SpeakCheck from "./SpeakCheck";
+import { StudyLabel } from "./StudyBlocks";
+import { cn } from "@/lib/cn";
 import { buildSentence, conjugate } from "@/lib/conjugate";
 import { recordAttempt } from "@/lib/progress";
 import type { LanguageConfig, SentenceDrill } from "@/lib/types";
@@ -10,7 +12,7 @@ import type { LanguageConfig, SentenceDrill } from "@/lib/types";
 /**
  * Pick a subject, a verb and an object; the app conjugates and you say it.
  *
- * The verb form is highlighted separately from the rest of the sentence, so the
+ * The verb form is tinted separately from the rest of the sentence, so the
  * thing that changes when you switch subject is the thing your eye lands on.
  */
 export default function SentenceBuilder({
@@ -23,7 +25,7 @@ export default function SentenceBuilder({
   const [subjectIndex, setSubjectIndex] = useState(0);
   const [verbIndex, setVerbIndex] = useState(0);
   const [objectIndex, setObjectIndex] = useState(0);
-  const { ui, locale, code } = language;
+  const { locale, code } = language;
 
   const subject = drill.subjects[subjectIndex];
   const verb = drill.verbs[verbIndex];
@@ -35,16 +37,18 @@ export default function SentenceBuilder({
     .trim();
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+    <div>
+      <div className="space-y-5">
         <Picker
-          label="Wie · Who"
+          label="Who"
+          locale={locale}
           options={drill.subjects.map((s) => ({ key: s.target + s.en, main: s.target, sub: s.en }))}
           selected={subjectIndex}
           onSelect={setSubjectIndex}
         />
         <Picker
-          label="Wat doet die · Verb"
+          label="Verb"
+          locale={locale}
           options={drill.verbs.map((v) => ({
             key: v.infinitive,
             main: v.infinitive,
@@ -54,30 +58,41 @@ export default function SentenceBuilder({
           onSelect={setVerbIndex}
         />
         <Picker
-          label="Waarmee · What"
+          label="What"
+          locale={locale}
           options={drill.objects.map((o) => ({ key: o.target, main: o.target, sub: o.en }))}
           selected={objectIndex}
           onSelect={setObjectIndex}
         />
       </div>
 
-      <div className="space-y-4 rounded-2xl border-2 border-accent bg-accent-soft p-6">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          Jouw zin · Your sentence
-        </p>
-        <p className="target text-3xl font-semibold leading-snug">
+      <div className="mt-6 rounded-[28px] bg-cream p-6">
+        <div className="flex items-start justify-between gap-4">
+          <StudyLabel className="pt-1">Your sentence</StudyLabel>
+          <AudioButton text={sentence.target} locale={locale} size="sm" tone="white" withSlow />
+        </div>
+        <p
+          lang={locale}
+          className="mt-3 font-display text-[32px] leading-[1.12] font-extrabold tracking-[-0.035em] sm:text-[38px]"
+        >
           <span>{subject.target.charAt(0).toUpperCase() + subject.target.slice(1)} </span>
-          <span className="underline decoration-accent decoration-4 underline-offset-4">
-            {sentence.verbForm}
-          </span>
+          <span className="text-brand-500">{sentence.verbForm}</span>
           <span> {rest}</span>
         </p>
-        <p className="text-muted">{sentence.en}</p>
+        <p className="mt-2 text-[16px] text-muted">{sentence.en}</p>
 
-        <p className="text-sm text-muted">
-          <span className="font-medium">{verb.infinitive}</span> → stem{" "}
-          <span className="font-mono">{verb.stem}</span> →{" "}
-          <span className="font-mono font-semibold text-accent">{sentence.verbForm}</span>
+        <p className="mt-4 text-[13px] leading-relaxed text-muted">
+          <span lang={locale} className="font-semibold text-ink-soft">
+            {verb.infinitive}
+          </span>{" "}
+          → stem{" "}
+          <span lang={locale} className="font-semibold text-ink-soft">
+            {verb.stem}
+          </span>{" "}
+          →{" "}
+          <span lang={locale} className="font-bold text-brand-500">
+            {sentence.verbForm}
+          </span>
           {subject.person === "ik" && " (bare stem for ik)"}
           {subject.person === "jij" && " (stem + t)"}
           {subject.person === "hij" && " (stem + t)"}
@@ -87,37 +102,39 @@ export default function SentenceBuilder({
             " (back to the infinitive)"}
         </p>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <AudioButton
-            text={sentence.target}
+        <div className="mt-6">
+          <SpeakCheck
+            key={sentence.target}
+            target={sentence.target}
             locale={locale}
-            label={ui.listen}
-            slowLabel={ui.slow}
-            withSlow
+            onScored={(attempt) =>
+              recordAttempt(code, `bouw-${drill.id}`, drill.id, attempt.score)
+            }
           />
         </div>
-
-        <SpeakCheck
-          key={sentence.target}
-          target={sentence.target}
-          locale={locale}
-          sayLabel={ui.sayIt}
-          listeningLabel={ui.listening}
-          onScored={(attempt) =>
-            recordAttempt(code, `bouw-${drill.id}`, drill.id, attempt.score)
-          }
-        />
       </div>
 
-      <div className="space-y-2 rounded-2xl border border-line bg-sunk p-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          Alle vormen · Every form of {verb.infinitive}
-        </p>
-        <div className="grid gap-1 sm:grid-cols-2">
+      <div className="mt-3 rounded-[24px] bg-soft p-5">
+        <StudyLabel>
+          Every form of{" "}
+          <span lang={locale} className="text-ink">
+            {verb.infinitive}
+          </span>
+        </StudyLabel>
+        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5">
           {drill.subjects.map((option) => (
-            <p key={option.target + option.en} className="target text-sm">
-              <span className="text-muted">{option.target}</span>{" "}
-              <span className="font-semibold">{conjugate(verb, option.person)}</span>
+            <p
+              key={option.target + option.en}
+              lang={locale}
+              className={cn(
+                "font-display text-[15px] tracking-[-0.02em]",
+                option === subject ? "text-brand-500" : "text-ink"
+              )}
+            >
+              <span className={option === subject ? "font-medium" : "font-medium text-muted"}>
+                {option.target}
+              </span>{" "}
+              <span className="font-extrabold">{conjugate(verb, option.person)}</span>
             </p>
           ))}
         </div>
@@ -128,33 +145,43 @@ export default function SentenceBuilder({
 
 function Picker({
   label,
+  locale,
   options,
   selected,
   onSelect,
 }: {
   label: string;
+  locale: string;
   options: { key: string; main: string; sub: string }[];
   selected: number;
   onSelect: (index: number) => void;
 }) {
   return (
-    <div className="space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <div className="flex flex-wrap gap-2">
-        {options.map((option, index) => (
-          <button
-            key={option.key}
-            onClick={() => onSelect(index)}
-            className={`rounded-lg border px-3 py-1.5 text-left transition-colors ${
-              selected === index
-                ? "border-accent bg-accent-soft"
-                : "border-line bg-surface hover:border-accent"
-            }`}
-          >
-            <span className="target block text-sm font-medium">{option.main}</span>
-            <span className="block text-xs text-muted">{option.sub}</span>
-          </button>
-        ))}
+    <div>
+      <StudyLabel>{label}</StudyLabel>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {options.map((option, index) => {
+          const on = selected === index;
+          return (
+            <button
+              key={option.key}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onSelect(index)}
+              className={cn(
+                "press rounded-[16px] px-3.5 py-2 text-left transition-colors",
+                on ? "bg-ink text-white" : "bg-soft text-ink hover:bg-soft-hover"
+              )}
+            >
+              <span lang={locale} className="block font-display text-[15px] font-bold tracking-[-0.02em]">
+                {option.main}
+              </span>
+              <span className={cn("block text-[12px]", on ? "text-white/65" : "text-muted")}>
+                {option.sub}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

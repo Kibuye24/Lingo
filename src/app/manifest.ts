@@ -11,10 +11,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Lingo — languages, out loud",
+    name: "Lingo — Learn languages out loud",
     short_name: "Lingo",
-    description:
-      "Learn a language in phrases, out loud. Lessons, pronunciation drills and conversation practice.",
+    description: "Learn languages out loud. Lessons, pronunciation drills and conversation practice.",
     start_url: "/",
     scope: "/",
     display: "standalone",

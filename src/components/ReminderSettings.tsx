@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   DEFAULT_REMINDER_HOUR,
   disableReminders,
@@ -11,6 +11,7 @@ import {
   setReminderHour,
   type PushSupport,
 } from "@/lib/push";
+import { cn } from "@/lib/cn";
 
 /**
  * Daily reminder controls for this device: on/off, what time, and a test.
@@ -18,8 +19,12 @@ import {
  * Per device rather than per account on purpose — notification permission is
  * granted to a browser, and someone may want the nudge on their phone but not
  * their work laptop.
+ *
+ * Draws its own settings card (rows split by hairlines). Pass `title` to get a
+ * section heading above it; nothing at all renders when push isn't configured
+ * for this build, heading included.
  */
-export default function ReminderSettings({ userId }: { userId: string }) {
+export default function ReminderSettings({ userId, title }: { userId: string; title?: string }) {
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [hour, setHour] = useState(DEFAULT_REMINDER_HOUR);
@@ -48,11 +53,22 @@ export default function ReminderSettings({ userId }: { userId: string }) {
 
   if (support === null || support === "unconfigured") return null;
 
+  const frame = (rows: ReactNode) => (
+    <section aria-labelledby={title ? "reminders-heading" : undefined} className={title ? "mt-12" : undefined}>
+      {title && (
+        <h2 id="reminders-heading" className="mb-5 text-[20px] font-bold tracking-[-0.02em]">
+          {title}
+        </h2>
+      )}
+      <div className="divide-y divide-line overflow-hidden rounded-[22px] bg-cream">{rows}</div>
+    </section>
+  );
+
   if (support !== "supported") {
-    return (
-      <div className="px-2.5 py-2">
-        <p className="text-sm font-medium">Daily reminder</p>
-        <p className="mt-0.5 text-xs text-muted">
+    return frame(
+      <div className="px-5 py-4">
+        <p className="text-[16px] font-semibold">Daily reminder</p>
+        <p className="mt-0.5 text-[13px] leading-snug text-muted">
           {support === "needs-install"
             ? "On iPhone and iPad, add Lingo to your Home Screen (Share → Add to Home Screen), then open it from there to turn reminders on."
             : "This browser doesn't support notifications."}
@@ -89,37 +105,40 @@ export default function ReminderSettings({ userId }: { userId: string }) {
     if (enabled && !(await act(() => setReminderHour(userId, next)))) setHour(previous);
   };
 
-  return (
-    <div className="px-2.5 py-2">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <p id="reminder-label" className="text-sm font-medium">
+  return frame(
+    <>
+      <div className="flex items-center justify-between gap-4 px-5 py-4">
+        <div className="min-w-0">
+          <p id="reminder-label" className="text-[16px] font-semibold">
             Daily reminder
           </p>
-          <p className="text-xs text-muted">Only on days you haven&apos;t practised.</p>
+          <p className="mt-0.5 text-[13px] leading-snug text-muted">Only on days you haven&apos;t practised.</p>
         </div>
         <button
+          type="button"
           role="switch"
           aria-checked={enabled}
           aria-labelledby="reminder-label"
           disabled={busy}
           onClick={toggle}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${
-            enabled ? "bg-accent" : "bg-line"
-          }`}
+          className={cn(
+            "relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300 disabled:opacity-60",
+            enabled ? "bg-brand-500" : "bg-locked"
+          )}
         >
           <span
             aria-hidden
-            className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-              enabled ? "translate-x-5" : ""
-            }`}
+            className={cn(
+              "absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow-soft transition-transform duration-300 ease-[var(--ease-out-soft)]",
+              enabled && "translate-x-5"
+            )}
           />
         </button>
       </div>
 
       {enabled && (
-        <div className="mt-2 flex items-center gap-2">
-          <label htmlFor="reminder-hour" className="text-xs text-muted">
+        <div className="flex items-center justify-between gap-4 px-5 py-4">
+          <label htmlFor="reminder-hour" className="text-[16px] font-semibold">
             Remind me at
           </label>
           <select
@@ -127,7 +146,7 @@ export default function ReminderSettings({ userId }: { userId: string }) {
             value={hour}
             disabled={busy}
             onChange={(event) => changeHour(Number(event.target.value))}
-            className="rounded-lg border border-line bg-surface px-2 py-1 text-sm"
+            className="h-10 rounded-full bg-white px-4 text-[15px] font-semibold outline-none focus:ring-2 focus:ring-brand-200 disabled:opacity-60"
           >
             {Array.from({ length: 24 }, (_, h) => (
               <option key={h} value={h}>
@@ -135,10 +154,20 @@ export default function ReminderSettings({ userId }: { userId: string }) {
               </option>
             ))}
           </select>
+        </div>
+      )}
+
+      {enabled && (
+        <div className="flex items-center justify-between gap-4 px-5 py-4">
+          <div className="min-w-0">
+            <p className="text-[16px] font-semibold">Test notification</p>
+            <p className="mt-0.5 text-[13px] leading-snug text-muted">Check that reminders reach this device.</p>
+          </div>
           <button
+            type="button"
             disabled={busy}
             onClick={() => act(sendTestNotification, "Test sent — check your notifications.")}
-            className="ml-auto rounded-lg px-2 py-1 text-xs font-medium text-accent hover:bg-sunk disabled:opacity-60"
+            className="press h-10 shrink-0 rounded-full bg-white px-4 text-[14px] font-semibold transition-colors hover:bg-soft disabled:opacity-60"
           >
             Send test
           </button>
@@ -146,10 +175,10 @@ export default function ReminderSettings({ userId }: { userId: string }) {
       )}
 
       {note && (
-        <p role="status" className={`mt-2 text-xs ${note.bad ? "text-bad" : "text-good"}`}>
+        <p role="status" className={cn("px-5 py-3.5 text-[13px] leading-snug", note.bad ? "text-bad" : "text-good")}>
           {note.text}
         </p>
       )}
-    </div>
+    </>
   );
 }

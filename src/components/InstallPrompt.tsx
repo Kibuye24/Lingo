@@ -1,12 +1,15 @@
 "use client";
 
+import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CloseIcon } from "./Icons";
+import { X } from "lucide-react";
 import { useHydrated } from "@/lib/hooks";
 import { isIOS, isStandalone } from "@/lib/push";
 
 /**
- * A one-line invitation to install, shown above the tab bar.
+ * A one-line invitation to install, shown above the floating nav (bottom of
+ * the column on desktop, where the nav sits at the left edge).
  *
  * Chromium fires `beforeinstallprompt` when the app qualifies; we hold the
  * event and trigger the real system dialog from the button. iOS has no such
@@ -31,6 +34,7 @@ function storedDismissal(): boolean {
 
 export default function InstallPrompt() {
   const hydrated = useHydrated();
+  const pathname = usePathname() ?? "/";
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [closed, setClosed] = useState(false);
 
@@ -49,7 +53,10 @@ export default function InstallPrompt() {
   }, []);
 
   // Platform and storage can only be read in the browser.
-  if (!hydrated || closed || isStandalone() || storedDismissal()) return null;
+  // Home only: elsewhere the banner would sit on top of a lesson's Continue
+  // button or the conversation composer.
+  const onHome = pathname.split("/").filter(Boolean).length === 1 && pathname !== "/login" && pathname !== "/welcome";
+  if (!hydrated || !onHome || closed || isStandalone() || storedDismissal()) return null;
   const showIOS = !deferred && isIOS();
   if (!deferred && !showIOS) return null;
 
@@ -72,18 +79,13 @@ export default function InstallPrompt() {
     <div
       role="region"
       aria-label="Install Lingo"
-      className="fade-in fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto w-[calc(100%-2rem)] max-w-md"
+      className="fade-in fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+92px)] z-30 mx-auto w-[calc(100%-2rem)] max-w-md lg:bottom-6 lg:left-[120px]"
     >
-      <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-lg">
-        <span
-          aria-hidden
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent font-semibold text-white"
-        >
-          L
-        </span>
+      <div className="flex items-center gap-3 rounded-[24px] bg-white p-3 shadow-lift ring-1 ring-black/[0.05]">
+        <Image src="/icons/lingo-bubble.png" alt="" width={40} height={40} className="ml-1 size-10 shrink-0" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">Install Lingo</p>
-          <p className="text-xs text-muted">
+          <p className="text-[15px] font-bold">Install Lingo</p>
+          <p className="text-[13px] leading-snug text-muted">
             {deferred
               ? "Opens full screen, works offline, and can remind you to practise."
               : "Tap Share, then “Add to Home Screen” — reminders work from there."}
@@ -91,18 +93,20 @@ export default function InstallPrompt() {
         </div>
         {deferred && (
           <button
+            type="button"
             onClick={install}
-            className="shrink-0 rounded-full bg-accent px-3.5 py-2 text-sm font-semibold text-white"
+            className="press h-10 shrink-0 rounded-full bg-ink px-4 text-[14px] font-bold text-white transition-colors hover:bg-ink-soft"
           >
             Install
           </button>
         )}
         <button
+          type="button"
           onClick={dismiss}
           aria-label="Dismiss"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:bg-sunk"
+          className="press grid size-9 shrink-0 place-items-center rounded-full bg-soft text-ink transition-colors hover:bg-soft-hover"
         >
-          <CloseIcon className="h-4 w-4" />
+          <X className="size-4" />
         </button>
       </div>
     </div>

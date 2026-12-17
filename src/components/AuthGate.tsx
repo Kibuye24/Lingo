@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { startAuth, useSession } from "@/lib/auth";
@@ -83,13 +84,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (blocked) {
     return (
-      <div className="grid min-h-[60vh] place-items-center">
-        <span
-          aria-hidden
-          className="grid h-14 w-14 animate-pulse place-items-center rounded-2xl bg-accent text-2xl font-bold text-white"
-        >
-          L
-        </span>
+      <div role="status" aria-label="Loading" className="grid min-h-[70dvh] place-items-center">
+        <Image src="/icons/lingo-bubble.png" alt="" width={64} height={64} priority className="size-16 animate-pulse" />
       </div>
     );
   }

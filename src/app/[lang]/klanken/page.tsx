@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import SoundLab from "@/components/SoundLab";
+import { StudyTitle } from "@/components/StudyBlocks";
 import { getLanguage, languageCodes } from "@/content";
 
 export function generateStaticParams() {
@@ -11,19 +12,16 @@ export default async function SoundsPage({ params }: PageProps<"/[lang]/klanken"
   const language = getLanguage(lang);
   if (!language) notFound();
 
+  const count = language.soundDrills.length;
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="target text-4xl font-semibold tracking-tight">
-          {language.ui.sounds}
-        </h1>
-        <p className="mt-2 max-w-2xl text-lg leading-relaxed text-muted">
-          A handful of sounds account for most of what makes an English speaker&apos;s{" "}
-          {language.nameEn} hard to follow. Work one at a time: read how it&apos;s
-          made, listen, then say the words and see which ones land.
-        </p>
-      </div>
+    <>
+      <StudyTitle
+        context={`${language.nameEn} · ${count} ${count === 1 ? "sound" : "sounds"}`}
+        title="Pronunciation"
+        blurb={`The handful of sounds that make an English speaker's ${language.nameEn} hard to follow. Read how each is made, listen, then say the words.`}
+      />
       <SoundLab language={language} />
-    </div>
+    </>
   );
 }

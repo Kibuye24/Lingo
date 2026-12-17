@@ -1,24 +1,22 @@
+import Image from "next/image";
 import LoginForm from "@/components/LoginForm";
 
-export const metadata = { title: "Log in — Lingo" };
+export const metadata = { title: "Sign in — Lingo" };
 
 export default function LoginPage() {
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-sm flex-col justify-center">
-      <div className="mb-6 text-center">
-        <span
-          aria-hidden
-          className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-accent text-2xl font-bold text-white"
-        >
-          L
-        </span>
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Welkom bij Lingo</h1>
-        <p className="mt-1 text-sm text-muted">Log in to keep your progress and streak.</p>
+    <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col pt-[max(env(safe-area-inset-top),28px)]">
+      <Image
+        src="/images/lingo-logo.webp"
+        alt="Lingo"
+        width={80}
+        height={35}
+        priority
+        className="h-8 w-auto self-start"
+      />
+      <div className="pt-10 pb-6">
+        <LoginForm />
       </div>
-      <LoginForm />
-      <p className="mt-6 text-center text-xs text-muted">
-        Speech runs in your browser — no quotas, no limits.
-      </p>
     </div>
   );
 }
