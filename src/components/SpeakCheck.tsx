@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Square } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { listen, recognitionSupported, type Listener } from "@/lib/speech";
 import { useHydrated } from "@/lib/hooks";
 import { scoreAttempt, verdictLabel, type Attempt } from "@/lib/scoring";
+
+const BARS = [30, 55, 80, 45, 95, 60, 35, 70, 50, 85, 40, 65];
 
 interface Props {
   /**
@@ -16,11 +20,22 @@ interface Props {
   onScored?: (attempt: Attempt) => void;
   /** Shown under the button before the first attempt. */
   hint?: string;
-  /** Target-language button label, e.g. "Zeg het". */
+  /** Label beside (or under) the mic, e.g. "Say it". */
   sayLabel?: string;
+  /** Read to screen readers while the equaliser shows. */
   listeningLabel?: string;
+  /**
+   * "md" is a compact row — mic, label, score — for cards and lists.
+   * "lg" is the centred, full-size mic of the lesson player.
+   */
+  size?: "md" | "lg";
 }
 
+/**
+ * The speak control: a round mic that listens, scores the attempt against
+ * `target` and shows which words landed. Ink when idle; lilac with ping rings
+ * and an equaliser while listening.
+ */
 export default function SpeakCheck({
   target,
   locale,
@@ -28,6 +43,7 @@ export default function SpeakCheck({
   hint,
   sayLabel,
   listeningLabel,
+  size = "md",
 }: Props) {
   const hydrated = useHydrated();
   const [state, setState] = useState<"idle" | "listening">("idle");
@@ -53,7 +69,7 @@ export default function SpeakCheck({
         setState("idle");
         setPartial("");
         if (!text) {
-          setError("Didn't catch anything — try again a little louder.");
+          setError("Didn’t catch anything — try again a little louder.");
           return;
         }
         const scored = scoreAttempt(target, text);
@@ -72,49 +88,108 @@ export default function SpeakCheck({
     setState("idle");
   };
 
+  const lg = size === "lg";
+
   if (supported === null) {
-    return <div className="h-12" />;
+    return <div className={lg ? "h-[120px]" : "h-12"} />;
   }
 
   if (!supported) {
     return (
-      <p className="rounded-lg border border-line bg-sunk px-3 py-2 text-sm text-muted">
-        Your browser can&apos;t do speech recognition. Chrome or Edge will let you
-        practise speaking — everything else here still works.
-      </p>
+      <div className="flex items-start gap-3 rounded-[20px] bg-soft px-4 py-3.5 text-left">
+        <MicOff className="mt-0.5 size-[18px] shrink-0 text-muted" strokeWidth={1.9} />
+        <p className="text-[13px] leading-relaxed text-ink-soft">
+          Your browser can’t do speech recognition. Chrome or Edge will let you practise speaking —
+          everything else here still works.
+        </p>
+      </div>
     );
   }
 
+  const listening = state === "listening";
+  const label = sayLabel ?? (lg ? "Say it out loud" : "Say it");
+
+  const mic = (
+    <button
+      type="button"
+      onClick={listening ? stop : start}
+      aria-pressed={listening}
+      aria-label={listening ? "Stop listening" : label}
+      className={cn(
+        "press relative grid shrink-0 place-items-center rounded-full text-white transition-colors duration-300",
+        lg ? "size-20" : "size-12",
+        listening
+          ? "bg-brand-500"
+          : cn("bg-ink hover:bg-ink-soft", lg && "shadow-[0_18px_40px_-16px_rgb(23_25_35/0.7)]")
+      )}
+    >
+      {listening && (
+        <>
+          <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-brand-400/35" />
+          {lg && (
+            <span aria-hidden className="absolute -inset-3 animate-ping rounded-full bg-brand-300/20 [animation-delay:0.4s]" />
+          )}
+        </>
+      )}
+      {listening ? (
+        <Square className={cn("relative fill-current", lg ? "size-6" : "size-4")} />
+      ) : (
+        <Mic className={cn("relative", lg ? "size-8" : "size-5")} strokeWidth={1.8} />
+      )}
+    </button>
+  );
+
+  const status = (
+    <span className={cn("flex h-6 items-center gap-[3px]", lg && "mt-4")} aria-live="polite">
+      {listening ? (
+        <>
+          <span className="sr-only">{listeningLabel ?? "Listening…"}</span>
+          {BARS.map((h, i) => (
+            <span
+              key={i}
+              aria-hidden
+              className="w-[3px] animate-[eq_0.8s_ease-in-out_infinite] rounded-full bg-brand-500"
+              style={{ height: `${h}%`, animationDelay: `${i * 0.07}s` }}
+            />
+          ))}
+        </>
+      ) : (
+        <span className="text-[14px] font-semibold text-ink">{label}</span>
+      )}
+    </span>
+  );
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          onClick={state === "listening" ? stop : start}
-          className={`inline-flex h-11 items-center gap-2 rounded-xl px-4 font-medium transition-colors ${
-            state === "listening"
-              ? "listening bg-accent text-white"
-              : "border border-line bg-surface hover:border-accent hover:text-accent"
-          }`}
-        >
-          <MicIcon />
-          {state === "listening" ? (listeningLabel ?? "Listening…") : (sayLabel ?? "Say it")}
-        </button>
-        {attempt && <ScorePill attempt={attempt} />}
-      </div>
+    <div className={lg ? "space-y-4" : "space-y-3"}>
+      {lg ? (
+        <div className="flex flex-col items-center">
+          {mic}
+          {status}
+          {attempt && (
+            <div className="mt-3">
+              <ScorePill attempt={attempt} />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          {mic}
+          {status}
+          {attempt && <ScorePill attempt={attempt} />}
+        </div>
+      )}
 
       {partial && (
-        <p className="target text-sm italic text-muted">&ldquo;{partial}&rdquo;</p>
+        <p className={cn("target text-[15px] text-muted italic", lg && "text-center")}>&ldquo;{partial}&rdquo;</p>
       )}
 
-      {!attempt && !partial && hint && state === "idle" && (
-        <p className="text-sm text-muted">{hint}</p>
+      {!attempt && !partial && hint && !listening && (
+        <p className={cn("text-[13px] leading-relaxed text-muted", lg && "mx-auto max-w-[36ch] text-center")}>{hint}</p>
       )}
 
-      {error && (
-        <p className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{error}</p>
-      )}
+      {error && <p className="rounded-[16px] bg-bad-soft px-4 py-3 text-[14px] text-bad">{error}</p>}
 
-      {attempt && <AttemptDetail attempt={attempt} />}
+      {attempt && <AttemptDetail attempt={attempt} locale={locale} />}
     </div>
   );
 }
@@ -127,66 +202,46 @@ function ScorePill({ attempt }: { attempt: Attempt }) {
         ? "bg-warn-soft text-warn"
         : "bg-bad-soft text-bad";
   return (
-    <span className={`rounded-full px-3 py-1 text-sm font-semibold ${tone}`}>
+    <span className={cn("inline-flex h-8 animate-[pop_0.35s] items-center rounded-full px-3.5 text-[13px] font-bold", tone)}>
       {attempt.score}% · {verdictLabel(attempt)}
     </span>
   );
 }
 
-function AttemptDetail({ attempt }: { attempt: Attempt }) {
+/** The target phrase word by word, tinted by how each word was heard. */
+function AttemptDetail({ attempt, locale }: { attempt: Attempt; locale: string }) {
   return (
-    <div className="space-y-2 rounded-xl border border-line bg-sunk px-4 py-3">
-      <p className="target flex flex-wrap gap-x-2 gap-y-1 text-lg">
+    <div className="space-y-2.5 rounded-[20px] bg-soft px-5 py-4 text-left">
+      <p lang={locale} className="flex flex-wrap gap-1.5 font-display text-[17px] font-bold tracking-[-0.02em]">
         {attempt.words.map((word, index) => (
           <span
             key={`${word.expected}-${index}`}
-            className={
+            className={cn(
+              "rounded-lg px-2 py-0.5",
               word.status === "hit"
-                ? "text-good"
+                ? "bg-good-soft text-good"
                 : word.status === "close"
-                  ? "text-warn underline decoration-dotted underline-offset-4"
-                  : "text-bad line-through decoration-2"
-            }
+                  ? "bg-warn-soft text-warn"
+                  : "bg-bad-soft text-bad line-through decoration-2"
+            )}
             title={word.heard ? `heard: ${word.heard}` : undefined}
           >
             {word.expected}
           </span>
         ))}
       </p>
-      <p className="text-xs text-muted">
-        Heard: <span className="target font-mono">{attempt.transcript || "—"}</span>
+      <p className="text-[13px] text-muted">
+        Heard: <span lang={locale} className="text-ink-soft">{attempt.transcript || "—"}</span>
       </p>
       {attempt.focus.length > 0 && (
-        <p className="text-sm">
+        <p className="text-[14px] text-ink-soft">
           Focus on{" "}
-          <span className="target font-semibold text-accent">
+          <span lang={locale} className="font-semibold text-brand-500">
             {attempt.focus.slice(0, 3).join(", ")}
           </span>
           .
         </p>
       )}
     </div>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect
-        x="9"
-        y="3"
-        width="6"
-        height="11"
-        rx="3"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
-      <path
-        d="M5 11a7 7 0 0 0 14 0M12 18v3"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }

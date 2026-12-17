@@ -79,6 +79,10 @@ export async function signUpWithPassword(email: string, password: string) {
 
 export async function signOut() {
   const supabase = getSupabase();
+  // While the session is still valid: stop this device's reminders, so the
+  // next account on this browser doesn't inherit them.
+  const { disableReminders } = await import("./push");
+  await disableReminders().catch(() => {});
   await supabase?.auth.signOut();
 }
 

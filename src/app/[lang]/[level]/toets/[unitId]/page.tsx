@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import UnitTest from "@/components/UnitTest";
 import { getLanguage, languages } from "@/content";
@@ -13,6 +12,7 @@ export function generateStaticParams() {
   );
 }
 
+/** A module's test. Full-screen: the test draws its own close button and progress. */
 export default async function TestPage({ params }: PageProps<"/[lang]/[level]/toets/[unitId]">) {
   const { lang, level: slug, unitId } = await params;
   const language = getLanguage(lang);
@@ -23,20 +23,5 @@ export default async function TestPage({ params }: PageProps<"/[lang]/[level]/to
   const unit = units.find((u) => u.id === unitId);
   if (!unit) notFound();
 
-  return (
-    <div className="space-y-5">
-      <div className="space-y-1">
-        <Link href={`/${language.code}/${slug}/pad`} className="text-sm text-muted hover:text-accent">
-          ← {language.ui.lessons}
-        </Link>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          Moduletoets · Module test
-        </p>
-        <h1 className="target text-2xl font-semibold tracking-tight">{unit.title}</h1>
-        <p className="text-sm text-muted">{unit.titleEn}</p>
-      </div>
-
-      <UnitTest language={language} level={slug} unitId={unitId} units={units} lessons={lessons} />
-    </div>
-  );
+  return <UnitTest language={language} level={slug} unitId={unitId} units={units} lessons={lessons} />;
 }

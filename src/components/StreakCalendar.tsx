@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/cn";
 
 /**
- * A month grid of practice days, expanded from the week strip on the home
- * screen. Shows more than the last seven days so a run feels like a run —
+ * A month grid of practice days, expanded from the streak row on the home
+ * screen and shown on the profile page. Shows more than the last seven days so a run feels like a run —
  * active days filled, today ringed, with month-to-month paging.
  */
 export default function StreakCalendar({ activeDays }: { activeDays: string[] }) {
@@ -27,30 +29,30 @@ export default function StreakCalendar({ activeDays }: { activeDays: string[] })
     cells.push(`${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
   }
 
+  const pager =
+    "press grid size-9 place-items-center rounded-full bg-soft text-ink transition-colors hover:bg-soft-hover disabled:opacity-30";
+
   return (
-    <div className="rounded-2xl bg-white/10 p-3">
-      <div className="flex items-center justify-between px-1">
-        <button
-          onClick={() => setOffset((o) => o - 1)}
-          aria-label="Previous month"
-          className="grid h-7 w-7 place-items-center rounded-full text-white/80 hover:bg-white/15"
-        >
-          ‹
+    <div>
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={() => setOffset((o) => o - 1)} aria-label="Previous month" className={pager}>
+          <ChevronLeft className="size-4" />
         </button>
-        <span className="text-sm font-semibold">{monthName}</span>
+        <span className="text-[15px] font-bold">{monthName}</span>
         <button
+          type="button"
           onClick={() => setOffset((o) => Math.min(0, o + 1))}
           aria-label="Next month"
           disabled={offset >= 0}
-          className="grid h-7 w-7 place-items-center rounded-full text-white/80 hover:bg-white/15 disabled:opacity-30"
+          className={pager}
         >
-          ›
+          <ChevronRight className="size-4" />
         </button>
       </div>
 
-      <div className="mt-2 grid grid-cols-7 gap-1 text-center">
-        {["M", "D", "W", "D", "V", "Z", "Z"].map((d, i) => (
-          <span key={i} className="text-[10px] font-medium text-white/60">
+      <div className="mt-3 grid grid-cols-7 gap-y-1 text-center">
+        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+          <span key={i} className="pb-1 text-[11px] font-semibold text-muted">
             {d}
           </span>
         ))}
@@ -61,9 +63,12 @@ export default function StreakCalendar({ activeDays }: { activeDays: string[] })
           return (
             <span
               key={iso}
-              className={`mx-auto grid h-8 w-8 place-items-center rounded-full text-xs ${
-                on ? "bg-white font-semibold text-accent" : "text-white/75"
-              } ${isToday && !on ? "ring-1 ring-white/70" : ""}`}
+              aria-current={isToday ? "date" : undefined}
+              className={cn(
+                "mx-auto grid size-9 place-items-center rounded-full text-[13px] tabular-nums",
+                on ? "bg-peach-500 font-bold text-white" : "text-ink-soft",
+                isToday && !on && "font-bold text-ink ring-1 ring-ink/40"
+              )}
             >
               {Number(iso.slice(-2))}
             </span>

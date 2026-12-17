@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Check, Coffee } from "lucide-react";
 import AudioButton from "./AudioButton";
+import { PlayerBar, PlayerFrame, PlayerTop } from "./LessonRunner";
 import SpeakCheck from "./SpeakCheck";
 import { allPhrases } from "@/content";
 import { useHydrated } from "@/lib/hooks";
@@ -10,12 +12,21 @@ import { duePhraseIds, progressSnapshot, recordAttempt } from "@/lib/progress";
 import type { Attempt } from "@/lib/scoring";
 import type { LanguageConfig } from "@/lib/types";
 
+const PRIMARY =
+  "press flex h-14 w-full items-center justify-center rounded-full bg-ink text-[16px] font-bold text-white transition-colors hover:bg-ink-soft";
+
+/**
+ * The review player. Phrases come back just before they'd be forgotten: the
+ * learner sees the English, says the phrase from memory, then checks it
+ * against the answer. Each scored attempt reschedules the phrase.
+ */
 export default function ReviewSession({ language }: { language: LanguageConfig }) {
   const hydrated = useHydrated();
   const [position, setPosition] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [scores, setScores] = useState<number[]>([]);
-  const { ui, locale, code } = language;
+  const { locale, code } = language;
+  const homeHref = `/${code}`;
 
   const catalogue = useMemo(() => allPhrases(language), [language]);
 
@@ -30,41 +41,76 @@ export default function ReviewSession({ language }: { language: LanguageConfig }
 
   if (!queue.length) {
     return (
-      <div className="space-y-4 rounded-2xl border border-line bg-surface p-8 text-center">
-        <p className="text-2xl">☕</p>
-        <h2 className="target text-xl font-semibold">{ui.nothingDue}</h2>
-        <p className="text-muted">
-          Nothing is due right now. Learn a new lesson and come back tomorrow —
-          that gap is what makes it stick.
-        </p>
-        <Link
-          href={`/${code}`}
-          className="inline-block h-11 rounded-xl bg-accent px-5 font-medium leading-[2.75rem] text-white hover:opacity-90"
-        >
-          {ui.allLessons}
-        </Link>
-      </div>
+      <PlayerFrame>
+        <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
+          <span className="grid size-16 place-items-center rounded-full bg-soft text-ink">
+            <Coffee className="size-7" strokeWidth={1.8} />
+          </span>
+          <h1 className="mt-8 text-[38px] leading-[1.05] font-extrabold tracking-[-0.04em]">
+            Nothing due <span className="text-ghost">right now</span>
+          </h1>
+          <p className="mt-3 max-w-[34ch] text-[16px] leading-relaxed text-muted">
+            Learn a new lesson and come back tomorrow — that gap is what makes it stick.
+          </p>
+        </div>
+        <PlayerBar>
+          <Link href={homeHref} className={PRIMARY}>
+            Back home
+          </Link>
+        </PlayerBar>
+      </PlayerFrame>
     );
   }
 
   if (position >= queue.length) {
     const average = Math.round(scores.reduce((a, b) => a + b, 0) / (scores.length || 1));
+    const stats = [
+      { k: "Phrases", v: queue.length },
+      { k: "Spoken", v: scores.length },
+      { k: "Avg. score", v: scores.length ? `${average}%` : "—" },
+    ];
     return (
-      <div className="space-y-4 rounded-2xl border border-line bg-surface p-8 text-center">
-        <p className="text-3xl">✓</p>
-        <h2 className="text-2xl font-semibold">
-          {ui.done} — {queue.length}
-        </h2>
-        <p className="text-muted">Average intelligibility this session: {average}%.</p>
-        <Link
-          href={`/${code}`}
-          className="inline-block h-11 rounded-xl bg-accent px-5 font-medium leading-[2.75rem] text-white hover:opacity-90"
-        >
-          {ui.allLessons}
-        </Link>
-      </div>
+      <PlayerFrame>
+        <div className="flex-1 pt-[max(env(safe-area-inset-top),40px)] pb-10 sm:pt-20">
+          <span className="grid size-16 animate-[pop_0.5s_var(--ease-out-soft)] place-items-center rounded-full bg-brand-500 text-white">
+            <Check className="size-8" strokeWidth={2.6} />
+          </span>
+          <p className="mt-8 text-[15px] text-muted">Review complete</p>
+          <h1 className="mt-1 text-[38px] leading-[1.08] font-extrabold tracking-[-0.04em] sm:text-[44px]">
+            All caught up
+          </h1>
+          <p className="mt-2 text-[16px] leading-relaxed text-muted">
+            {scores.length
+              ? `Average intelligibility this session: ${average}%.`
+              : "Every phrase has been rescheduled for when you’ll need it next."}
+          </p>
+          <dl className="mt-10 grid grid-cols-3 gap-6">
+            {stats.map(({ k, v }) => (
+              <div key={k}>
+                <dd className="font-display text-[34px] leading-none font-extrabold tracking-[-0.04em]">{v}</dd>
+                <dt className="mt-1.5 text-[13px] text-muted">{k}</dt>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <PlayerBar>
+          <Link href={homeHref} className={PRIMARY}>
+            Continue
+          </Link>
+        </PlayerBar>
+      </PlayerFrame>
     );
   }
+
+  const top = (
+    <PlayerTop
+      closeHref={homeHref}
+      closeLabel="Leave review"
+      value={position / queue.length}
+      current={position + 1}
+      total={queue.length}
+    />
+  );
 
   const phraseId = queue[position];
   const entry = catalogue.find(({ phrase }) => phrase.id === phraseId);
@@ -72,12 +118,19 @@ export default function ReviewSession({ language }: { language: LanguageConfig }
   // Dialogue-turn records have no catalogue entry — skip them cleanly.
   if (!entry) {
     return (
-      <button
-        onClick={() => setPosition((p) => p + 1)}
-        className="h-11 rounded-xl border border-line px-5"
-      >
-        {ui.next} →
-      </button>
+      <PlayerFrame>
+        {top}
+        <div className="flex flex-1 items-center justify-center py-16 text-center">
+          <p className="max-w-[30ch] text-[16px] leading-relaxed text-muted">
+            This one was a line from a lesson dialogue — nothing to review here.
+          </p>
+        </div>
+        <PlayerBar>
+          <button type="button" onClick={() => setPosition((p) => p + 1)} className={PRIMARY}>
+            Continue
+          </button>
+        </PlayerBar>
+      </PlayerFrame>
     );
   }
 
@@ -95,63 +148,56 @@ export default function ReviewSession({ language }: { language: LanguageConfig }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between text-sm text-muted">
-        <span>
-          {position + 1} / {queue.length}
-        </span>
-        <Link href={`/${code}/les/${lesson.id}`} className="hover:text-accent">
-          &ldquo;{lesson.title}&rdquo;
+    <PlayerFrame>
+      {top}
+      <p className="mt-4 text-[13px] text-muted">
+        Review · from{" "}
+        <Link href={`/${code}/les/${lesson.id}`} lang={locale} className="font-medium text-ink-soft hover:text-brand-500">
+          {lesson.title}
         </Link>
-      </div>
+      </p>
 
-      <div className="space-y-6 rounded-2xl border border-line bg-surface p-6">
-        <div className="space-y-2">
-          <p className="target text-xs font-semibold uppercase tracking-wide text-muted">
-            {ui.sayThisIn}
-          </p>
-          <p className="text-2xl font-medium leading-snug">{phrase.en}</p>
+      <section className="flex-1 pt-8 pb-6 sm:pt-12">
+        <p className="text-[15px] text-muted">Say this in {language.nameEn}</p>
+        <h1 className="mt-3 text-[38px] leading-[1.05] font-extrabold tracking-[-0.04em] sm:text-[44px]">
+          {phrase.en}
+        </h1>
+
+        <div className="mt-12">
+          <SpeakCheck key={phrase.id} target={phrase.target} locale={locale} size="lg" onScored={onScored} />
         </div>
 
-        <SpeakCheck
-          key={phrase.id}
-          target={phrase.target}
-          locale={locale}
-          sayLabel={ui.sayIt}
-          listeningLabel={ui.listening}
-          onScored={onScored}
-        />
-
         {!revealed && (
-          <button
-            onClick={() => setRevealed(true)}
-            className="text-sm text-muted underline decoration-dotted underline-offset-4 hover:text-accent"
-          >
-            {ui.dontKnow}
-          </button>
+          <div className="mt-5 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setRevealed(true)}
+              className="press inline-flex h-9 items-center rounded-full bg-soft px-4 text-[13px] font-semibold text-ink hover:bg-soft-hover"
+            >
+              I don’t know — show me
+            </button>
+          </div>
         )}
 
         {revealed && (
-          <div className="space-y-3 border-t border-line pt-5">
-            <p className="target text-2xl font-semibold">{phrase.target}</p>
-            {phrase.say && <p className="font-mono text-sm text-muted">{phrase.say}</p>}
-            <AudioButton
-              text={phrase.target}
-              locale={locale}
-              label={ui.listen}
-              slowLabel={ui.slow}
-              withSlow
-            />
+          <div className="mt-6 animate-rise rounded-[24px] bg-cream p-5">
+            <p className="text-[13px] font-bold text-peach-600">Answer</p>
+            <p lang={locale} className="mt-1 font-display text-[26px] leading-[1.1] font-extrabold tracking-[-0.03em]">
+              {phrase.target}
+            </p>
+            {phrase.say && <p className="mt-1.5 text-[14px] text-ink-soft">Say it like {phrase.say}</p>}
+            <div className="mt-4">
+              <AudioButton text={phrase.target} locale={locale} tone="white" withSlow />
+            </div>
           </div>
         )}
-      </div>
+      </section>
 
-      <button
-        onClick={advance}
-        className="h-12 w-full rounded-xl bg-accent font-medium text-white hover:opacity-90"
-      >
-        {ui.next} →
-      </button>
-    </div>
+      <PlayerBar>
+        <button type="button" onClick={advance} className={PRIMARY}>
+          Continue
+        </button>
+      </PlayerBar>
+    </PlayerFrame>
   );
 }

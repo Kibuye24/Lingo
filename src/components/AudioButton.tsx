@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Turtle, Volume2 } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { loadVoices, speak, speechSupported } from "@/lib/speech";
 
 interface Props {
@@ -10,13 +12,24 @@ interface Props {
   /** Also render a half-speed button — worth it for whole sentences. */
   withSlow?: boolean;
   size?: "sm" | "md";
+  /** Tooltip for the normal-speed button; the control itself is icon-only. */
   label?: string;
+  /** Tooltip for the slow button. */
   slowLabel?: string;
+  /** "white" lifts the buttons off a tinted card; "soft" sits on the white page. */
+  tone?: "soft" | "white";
 }
 
-export default function AudioButton({ text, locale, withSlow, size = "md", label, slowLabel }: Props) {
+type Mode = "normal" | "slow";
+
+/**
+ * Round listen buttons: a speaker for normal speed and, with `withSlow`, a
+ * turtle for half speed. The one that is playing turns lilac and shows
+ * equaliser bars. Both stay disabled until the device's voices have loaded.
+ */
+export default function AudioButton({ text, locale, withSlow, size = "md", label, slowLabel, tone = "soft" }: Props) {
   const [ready, setReady] = useState(false);
-  const [playing, setPlaying] = useState<"normal" | "slow" | null>(null);
+  const [playing, setPlaying] = useState<Mode | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -26,78 +39,55 @@ export default function AudioButton({ text, locale, withSlow, size = "md", label
     };
   }, []);
 
-  const play = (mode: "normal" | "slow") => {
+  const play = (mode: Mode) => {
     setPlaying(mode);
     // 0.4 is genuinely slow — 0.6 still ran too fast to pick apart the sounds.
     speak(text, { locale, rate: mode === "slow" ? 0.4 : 1, onEnd: () => setPlaying(null) });
   };
 
-  const base =
-    size === "sm"
-      ? "h-8 gap-1.5 px-2.5 text-xs"
-      : "h-10 gap-2 px-3.5 text-sm";
-
-  if (!ready) {
+  const button = (mode: Mode) => {
+    const active = playing === mode;
+    const Icon = mode === "slow" ? Turtle : Volume2;
+    const tip = mode === "slow" ? slowLabel || "Slow" : label || "Listen";
     return (
       <button
-        disabled
-        className={`inline-flex ${base} items-center rounded-lg border border-line text-muted opacity-50`}
+        type="button"
+        onClick={() => play(mode)}
+        disabled={!ready}
+        aria-label={mode === "slow" ? `Play "${text}" slowly` : `Play "${text}"`}
+        title={ready ? tip : "No voice is available on this device yet"}
+        className={cn(
+          "press relative grid shrink-0 place-items-center rounded-full transition-colors disabled:opacity-45",
+          size === "sm" ? "size-9" : "size-12",
+          active
+            ? "bg-brand-100 text-brand-500"
+            : tone === "white"
+              ? "bg-white text-ink shadow-soft hover:text-brand-500"
+              : "bg-soft text-ink hover:bg-soft-hover"
+        )}
       >
-        <SpeakerIcon /> {label ?? "Audio"}
+        {active && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-brand-300/40" />}
+        {active ? (
+          <span aria-hidden className="relative flex h-1/3 items-end gap-[3px]">
+            {[0, 1, 2, 3].map((i) => (
+              <span
+                key={i}
+                className="h-full w-[3px] origin-bottom animate-[eq_0.9s_ease-in-out_infinite] rounded-full bg-current"
+                style={{ animationDelay: `${i * 0.12}s` }}
+              />
+            ))}
+          </span>
+        ) : (
+          <Icon className={cn("relative", size === "sm" ? "size-4" : "size-5")} strokeWidth={1.9} />
+        )}
       </button>
     );
-  }
+  };
 
   return (
-    <div className="inline-flex items-center gap-2">
-      <button
-        onClick={() => play("normal")}
-        aria-label={`Play "${text}"`}
-        className={`inline-flex ${base} items-center rounded-lg border border-line bg-surface font-medium transition-colors hover:border-accent hover:text-accent ${
-          playing === "normal" ? "border-accent text-accent" : ""
-        }`}
-      >
-        <SpeakerIcon /> {label ?? "Listen"}
-      </button>
-      {withSlow && (
-        <button
-          onClick={() => play("slow")}
-          aria-label={`Play "${text}" slowly`}
-          className={`inline-flex ${base} items-center rounded-lg border border-line bg-surface text-muted transition-colors hover:border-accent hover:text-accent ${
-            playing === "slow" ? "border-accent text-accent" : ""
-          }`}
-        >
-          <TurtleIcon /> {slowLabel ?? "Slow"}
-        </button>
-      )}
+    <div className={cn("inline-flex items-center", size === "sm" ? "gap-2" : "gap-2.5")}>
+      {button("normal")}
+      {withSlow && button("slow")}
     </div>
-  );
-}
-
-function SpeakerIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M11 5 6 9H3v6h3l5 4V5Z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function TurtleIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M12 7v5l3 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
   );
 }

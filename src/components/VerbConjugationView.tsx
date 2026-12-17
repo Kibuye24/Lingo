@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { Lightbulb } from "lucide-react";
 import AudioButton from "./AudioButton";
 import SpeakCheck from "./SpeakCheck";
+import { cn } from "@/lib/cn";
 import { PRONOUNS, futureForm, imperfectumForm, perfectumForm, presentForm } from "@/lib/conjugate";
 import { recordAttempt } from "@/lib/progress";
 import type { LanguageConfig, Person, VerbEntry } from "@/lib/types";
@@ -19,7 +21,7 @@ interface Tense {
 const TENSES: Tense[] = [
   {
     id: "present",
-    tab: "Nu",
+    tab: "Present",
     title: "Tegenwoordige tijd",
     titleEn: "Present",
     blurb: "What's happening now, or happens regularly.",
@@ -27,7 +29,7 @@ const TENSES: Tense[] = [
   },
   {
     id: "imperfectum",
-    tab: "Verleden",
+    tab: "Past",
     title: "Onvoltooid verleden tijd",
     titleEn: "Simple past",
     blurb: "A past habit or a story you're narrating step by step.",
@@ -35,7 +37,7 @@ const TENSES: Tense[] = [
   },
   {
     id: "perfectum",
-    tab: "Voltooid",
+    tab: "Perfect",
     title: "Voltooid tegenwoordige tijd",
     titleEn: "Present perfect",
     blurb: "The tense Dutch actually reaches for in speech to mean 'I did X'.",
@@ -43,7 +45,7 @@ const TENSES: Tense[] = [
   },
   {
     id: "future",
-    tab: "Toekomst",
+    tab: "Future",
     title: "Toekomende tijd",
     titleEn: "Future",
     blurb: "What will happen — zullen plus the plain infinitive.",
@@ -69,29 +71,42 @@ export default function VerbConjugationView({
   language: LanguageConfig;
   verb: VerbEntry;
 }) {
-  const { ui, locale, code } = language;
+  const { locale, code } = language;
   const [activeId, setActiveId] = useState<Tense["id"]>("present");
-  const tense = TENSES.find((t) => t.id === activeId) ?? TENSES[0];
+  const activeIndex = Math.max(0, TENSES.findIndex((t) => t.id === activeId));
+  const tense = TENSES[activeIndex];
+  const example = verb.examples[tense.id];
 
   return (
-    <div className="space-y-4">
+    <>
       {verb.note && (
-        <p className="rounded-2xl border-l-2 border-accent bg-accent-soft px-4 py-3 text-sm leading-relaxed">
-          {verb.note}
-        </p>
+        <aside className="mt-8 flex gap-3.5 rounded-[24px] bg-soft p-5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-brand-500">
+            <Lightbulb className="size-[18px]" strokeWidth={2} />
+          </span>
+          <p className="min-w-0 self-center text-[15px] leading-relaxed text-ink-soft">{verb.note}</p>
+        </aside>
       )}
 
       {/* Sticky tense selector */}
-      <div className="sticky top-14 z-10 -mx-4 bg-[var(--shell)] px-4 py-2 backdrop-blur-lg">
-        <div className="flex gap-1 rounded-full border border-line bg-sunk p-1">
+      <div className="sticky top-0 z-10 -mx-6 mt-6 bg-white/90 px-6 py-3 backdrop-blur-md sm:-mx-8 sm:px-8">
+        <div role="tablist" aria-label="Tense" className="relative grid h-12 grid-cols-4 rounded-full bg-soft p-1">
+          <span
+            aria-hidden
+            className="absolute inset-y-1 left-1 w-[calc(25%-2px)] rounded-full bg-white shadow-soft transition-transform duration-500 ease-[var(--ease-out-soft)]"
+            style={{ transform: `translateX(${activeIndex * 100}%)` }}
+          />
           {TENSES.map((t) => (
             <button
               key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={t.id === activeId}
               onClick={() => setActiveId(t.id)}
-              aria-pressed={t.id === activeId}
-              className={`flex-1 rounded-full py-1.5 text-xs font-semibold transition-colors ${
-                t.id === activeId ? "bg-accent text-white shadow-sm" : "text-muted hover:text-foreground"
-              }`}
+              className={cn(
+                "relative z-10 rounded-full text-[14px] font-semibold transition-colors",
+                t.id === activeId ? "text-ink" : "text-muted hover:text-ink"
+              )}
             >
               {t.tab}
             </button>
@@ -99,62 +114,67 @@ export default function VerbConjugationView({
         </div>
       </div>
 
-      <div className="fade-in space-y-3" key={tense.id}>
-        <div>
-          <h2 className="text-lg font-semibold">
-            {tense.title} <span className="font-normal text-muted">· {tense.titleEn}</span>
+      <div className="mt-5 animate-rise" key={tense.id}>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 lang={locale} className="text-[20px] font-bold tracking-[-0.02em]">
+            {tense.title}
           </h2>
-          <p className="text-sm text-muted">{tense.blurb}</p>
+          <span className="shrink-0 text-[13px] text-muted">{tense.titleEn}</span>
         </div>
+        <p className="mt-1 text-[15px] leading-relaxed text-muted">{tense.blurb}</p>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <ul className="mt-5 grid gap-2 sm:grid-cols-2">
           {PRONOUNS.map(({ person, target, en }) => {
-            const sentence = `${capitalise(target)} ${tense.form(verb, person)}.`;
+            const form = tense.form(verb, person);
+            const sentence = `${capitalise(target)} ${form}.`;
             return (
-              <div
+              <li
                 key={person}
-                className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2"
+                className="flex items-center justify-between gap-3 rounded-[18px] bg-soft py-2.5 pr-2.5 pl-4"
               >
-                <div className="min-w-0">
-                  <p className="target text-sm">
-                    <span className="text-muted">{target} </span>
-                    <span className="font-semibold">{tense.form(verb, person)}</span>
-                  </p>
-                  <p className="truncate text-xs text-muted">{en}</p>
-                </div>
-                <AudioButton text={sentence} locale={locale} label="" size="sm" />
-              </div>
+                <span className="min-w-0">
+                  <span lang={locale} className="block font-display text-[17px] tracking-[-0.02em]">
+                    <span className="font-medium text-muted">{target} </span>
+                    <span className="font-extrabold text-ink">{form}</span>
+                  </span>
+                  <span className="block truncate text-[13px] text-muted">{en}</span>
+                </span>
+                <AudioButton text={sentence} locale={locale} size="sm" tone="white" />
+              </li>
             );
           })}
-        </div>
+        </ul>
 
-        <div className="rounded-2xl border border-line bg-sunk px-4 py-3">
-          <p className="target text-lg">{verb.examples[tense.id].target}</p>
-          <p className="text-sm text-muted">{verb.examples[tense.id].en}</p>
-          <div className="mt-2">
-            <AudioButton
-              text={verb.examples[tense.id].target}
-              locale={locale}
-              label={ui.listen}
-              slowLabel={ui.slow}
-              size="sm"
-              withSlow
-            />
+        <section aria-labelledby="verb-example-h" className="mt-10">
+          <h3 id="verb-example-h" className="mb-4 text-[20px] font-bold tracking-[-0.02em]">
+            In a sentence
+          </h3>
+          <div className="rounded-[24px] bg-cream p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p
+                  lang={locale}
+                  className="font-display text-[24px] leading-[1.15] font-extrabold tracking-[-0.03em]"
+                >
+                  {example.target}
+                </p>
+                <p className="mt-1.5 text-[15px] text-muted">{example.en}</p>
+              </div>
+              <AudioButton text={example.target} locale={locale} size="sm" tone="white" withSlow />
+            </div>
+            <div className="mt-6">
+              <SpeakCheck
+                key={`${verb.id}-${tense.id}`}
+                target={example.target}
+                locale={locale}
+                onScored={(attempt) =>
+                  recordAttempt(code, `verb-${verb.id}-${tense.id}`, `werkwoorden`, attempt.score)
+                }
+              />
+            </div>
           </div>
-          <div className="mt-3">
-            <SpeakCheck
-              key={`${verb.id}-${tense.id}`}
-              target={verb.examples[tense.id].target}
-              locale={locale}
-              sayLabel={ui.sayIt}
-              listeningLabel={ui.listening}
-              onScored={(attempt) =>
-                recordAttempt(code, `verb-${verb.id}-${tense.id}`, `werkwoorden`, attempt.score)
-              }
-            />
-          </div>
-        </div>
+        </section>
       </div>
-    </div>
+    </>
   );
 }

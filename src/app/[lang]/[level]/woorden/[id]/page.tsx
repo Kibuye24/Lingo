@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import VocabSetView from "@/components/VocabSetView";
+import { StudyTitle } from "@/components/StudyBlocks";
 import { getLanguage, languages } from "@/content";
 import { levelFromSlug, levels } from "@/content/levels";
 
@@ -24,23 +24,14 @@ export default async function VocabSetPage({
   if (!language || !level || !set) notFound();
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <Link
-          href={`/${language.code}/${slug}/woorden`}
-          className="text-sm text-muted hover:text-accent"
-        >
-          ← Woorden
-        </Link>
-        <h1 className="target text-3xl font-semibold tracking-tight">
-          <span aria-hidden className="mr-2">
-            {set.icon}
-          </span>
-          {set.title}
-        </h1>
-        <p className="text-muted">{set.blurb}</p>
-      </div>
+    <>
+      <StudyTitle
+        context={`${set.titleEn} · ${set.items.length} words`}
+        title={set.title}
+        titleLang={language.locale}
+        blurb={set.blurb}
+      />
       <VocabSetView language={language} set={set} />
-    </div>
+    </>
   );
 }

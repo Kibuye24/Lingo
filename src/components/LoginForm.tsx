@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
 import { signInWithPassword, signUpWithPassword } from "@/lib/auth";
 
 /**
- * The login page's form. Email and password, with a sign-in / sign-up toggle.
+ * The login page's form. Email and password, with a quiet link to switch
+ * between signing in and creating an account.
  *
  * On a successful session the AuthGate takes over and routes onward (to
  * onboarding for a new account, or the app for an existing one), so this screen
@@ -14,6 +16,7 @@ export default function LoginForm() {
   const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
@@ -40,92 +43,143 @@ export default function LoginForm() {
 
   if (confirm) {
     return (
-      <div className="rounded-3xl border border-line bg-surface p-6 text-center">
-        <p className="text-3xl">📬</p>
-        <h2 className="mt-2 text-lg font-semibold">Bevestig je e-mail</h2>
-        <p className="mt-1 text-sm text-muted">
-          We sent a confirmation link to{" "}
-          <span className="font-medium text-foreground">{email}</span>. Open it, then come back and
-          log in.
+      <div className="animate-rise">
+        <span className="grid size-14 place-items-center rounded-full bg-brand-100 text-brand-500">
+          <MailCheck className="size-6" strokeWidth={1.8} />
+        </span>
+        <h1 className="mt-6 text-[28px] leading-[1.15] font-bold tracking-[-0.03em]">Confirm your email</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-muted">
+          We sent a confirmation link to <span className="font-semibold break-all text-ink">{email}</span>.
+          Open it, then come back and sign in.
         </p>
         <button
+          type="button"
           onClick={() => {
             setConfirm(false);
             setMode("in");
           }}
-          className="mt-4 text-sm font-medium text-accent hover:underline"
+          className="press mt-8 h-14 w-full rounded-full bg-ink text-[16px] font-bold text-white transition-colors hover:bg-ink-soft"
         >
-          Back to log in
+          Back to sign in
         </button>
       </div>
     );
   }
 
+  const isUp = mode === "up";
+
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-3xl border border-line bg-surface p-5">
-      <div className="flex rounded-full bg-sunk p-1 text-sm font-medium">
+    <div key={mode} className="animate-rise">
+      <h1 className="text-[28px] leading-[1.15] font-bold tracking-[-0.03em]">
+        {isUp ? "Create your account" : "Welcome back"}
+      </h1>
+      <p className="mt-2 text-[15px] leading-relaxed text-muted">
+        {isUp
+          ? "Free to start. Your progress and streak stay safe on every device."
+          : "Sign in to pick up where you left off."}
+      </p>
+
+      <form onSubmit={submit} className="mt-8 space-y-4">
+        <Field label="Email">
+          {(id) => (
+            <input
+              id={id}
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoComplete="email"
+              inputMode="email"
+              className="h-14 min-w-0 flex-1 bg-transparent px-4 text-[16px] outline-none"
+            />
+          )}
+        </Field>
+
+        <Field label="Password" hint={isUp ? "At least 6 characters" : undefined}>
+          {(id) => (
+            <>
+              <input
+                id={id}
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+                autoComplete={isUp ? "new-password" : "current-password"}
+                aria-describedby={isUp ? `${id}-hint` : undefined}
+                className="h-14 min-w-0 flex-1 bg-transparent px-4 text-[16px] outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((shown) => !shown)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:text-ink"
+              >
+                {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+              </button>
+            </>
+          )}
+        </Field>
+
+        {error && (
+          <p role="alert" className="rounded-[16px] bg-bad-soft px-4 py-3 text-[14px] leading-snug text-bad">
+            {error}
+          </p>
+        )}
+
+        <div className="pt-3">
+          <button
+            type="submit"
+            disabled={busy}
+            className="press h-14 w-full rounded-full bg-ink text-[16px] font-bold text-white transition-colors hover:bg-ink-soft disabled:opacity-40"
+          >
+            {busy ? (isUp ? "Creating your account…" : "Signing in…") : isUp ? "Create account" : "Sign in"}
+          </button>
+        </div>
+      </form>
+
+      <p className="mt-8 text-center text-[14px] text-muted">
+        {isUp ? "Already have an account? " : "New to Lingo? "}
         <button
           type="button"
           onClick={() => {
-            setMode("in");
+            setMode(isUp ? "in" : "up");
             setError("");
           }}
-          className={`flex-1 rounded-full py-1.5 transition-colors ${
-            mode === "in" ? "bg-accent text-white" : "text-muted"
-          }`}
+          className="font-semibold text-ink underline-offset-4 hover:underline"
         >
-          Log in
+          {isUp ? "Sign in" : "Create an account"}
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMode("up");
-            setError("");
-          }}
-          className={`flex-1 rounded-full py-1.5 transition-colors ${
-            mode === "up" ? "bg-accent text-white" : "text-muted"
-          }`}
-        >
-          Sign up
-        </button>
+      </p>
+    </div>
+  );
+}
+
+/** A labelled soft field; the children draw the input (and any trailing button) inside it. */
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: (id: string) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[14px] font-semibold">
+        {label}
+      </label>
+      <div className="flex items-center rounded-[16px] bg-soft pr-2 transition-shadow focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-300">
+        {children(id)}
       </div>
-
-      <label className="block">
-        <span className="mb-1 block text-xs font-medium text-muted">E-mail</span>
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          required
-          autoComplete="email"
-          className="h-11 w-full rounded-xl border border-line bg-background px-3 outline-none focus:border-accent"
-        />
-      </label>
-
-      <label className="block">
-        <span className="mb-1 block text-xs font-medium text-muted">Wachtwoord · Password</span>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          required
-          minLength={6}
-          autoComplete={mode === "up" ? "new-password" : "current-password"}
-          className="h-11 w-full rounded-xl border border-line bg-background px-3 outline-none focus:border-accent"
-        />
-      </label>
-
-      {error && <p className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{error}</p>}
-
-      <button
-        type="submit"
-        disabled={busy}
-        className="h-12 w-full rounded-xl bg-accent font-semibold text-white transition-transform active:scale-[0.99] disabled:opacity-50"
-      >
-        {busy ? "…" : mode === "up" ? "Account aanmaken" : "Log in"}
-      </button>
-    </form>
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1.5 text-[13px] text-muted">
+          {hint}
+        </p>
+      )}
+    </div>
   );
 }

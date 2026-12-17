@@ -15,10 +15,8 @@ export default async function ConversationPage({
   if (!language) notFound();
 
   return (
-    <div>
-      <Suspense fallback={<div className="h-96" />}>
-        <Conversation language={language} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<div className="h-96" />}>
+      <Conversation language={language} />
+    </Suspense>
   );
 }

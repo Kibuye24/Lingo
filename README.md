@@ -14,12 +14,13 @@ you want to work.
 
 | Mode | Route | What it does |
 | --- | --- | --- |
-| **Path** | `/[lang]/[level]/pad` | A numbered trail through the lessons, in order, with your position marked. Tap a circle to start. |
+| **Learn** | `/[lang]/[level]/pad` | The level at a glance, then every module with its lessons in order and the module test that unlocks the next one. |
 | **Lessons** | `/[lang]/les/[id]` | Whole phrases with audio, a pronunciation hint, a word-by-word gloss, and a pattern drill that turns one phrase into four. Ends in a scaffolded dialogue where you speak your own turns. |
 | **Vocabulary** | `/[lang]/[level]/woorden` | Themed word sets — family, numbers, colours, food, animals, body, house, verbs. Browse them or drill them one at a time. Nouns always carry their article, because `het boek` is the unit you have to memorise, not `boek`. |
 | **Grammar** | `/[lang]/[level]/grammatica` | Pronouns, present tense, de/het, word order, possessives, negation, plurals. The rules you have to be *told* — no amount of repeating phrases reveals what `hij` is. |
 | **Build sentences** | `/[lang]/[level]/bouwen` | Pick a subject, a verb and an object; the app conjugates and shows which part changed. Six subjects × six verbs × six objects is 216 sentences from one screen. |
 | **Sounds** | `/[lang]/klanken` | The sounds that make English speakers hard to follow. Dutch gets `g`, `ui`, `eu`, `ij/ei`, `ee`, `ee↔ie`, `w/v`, `oe/u`; French gets the uvular `r`, `u↔ou`, nasal vowels, silent endings, and liaison. |
+| **Profile** | `/[lang]/profiel` | Streak, practice calendar, your languages, and the daily-reminder switch. |
 | **Review** | `/[lang]/review` | Spaced repetition over everything you've practised. Intervals widen as you get it right: 1 → 3 → 7 → 16 → 35 days. |
 | **Conversation** | `/[lang]/gesprek` | Free conversation with an AI tutor, or a roleplay from any lesson. Stays in the target language and corrects only what blocks understanding. |
 
@@ -73,6 +74,29 @@ cp .env.example .env.local
 ```
 
 Without it the app runs normally and that one page explains what's missing.
+
+## Installable app and push reminders
+
+Lingo is a PWA: `src/app/manifest.ts` plus the service worker in `public/sw.js`
+make it installable, and pages you have opened keep working offline (unvisited
+pages fall back to `public/offline.html`). The worker only registers in
+production builds (`npm run build && npm start`).
+
+Daily reminders are opt-in per device, from the account menu. They need
+Supabase sign-in, because the reminder is built from the account's streak and
+due phrases:
+
+1. Run `supabase/migrations/0004_push_subscriptions.sql`.
+2. `npx web-push generate-vapid-keys`, then set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`,
+   `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `SUPABASE_SERVICE_ROLE_KEY` and
+   `CRON_SECRET` (see `.env.example`).
+3. Schedule `GET /api/push/send` with `Authorization: Bearer $CRON_SECRET`.
+   `vercel.json` runs it daily at 16:00 UTC; on a plan that allows it, an hourly
+   schedule (`0 * * * *`) honours each learner's chosen hour exactly. Repeat
+   runs never double-send.
+
+A reminder goes out only if the learner hasn't practised that day. On iPhone
+and iPad, push works only after the app is added to the Home Screen (iOS 16.4+).
 
 ## The lexicon pipeline
 
