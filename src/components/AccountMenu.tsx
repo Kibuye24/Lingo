@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import ReminderSettings from "./ReminderSettings";
 import { signOut, useSession } from "@/lib/auth";
 
 /**
@@ -43,10 +44,13 @@ export default function AccountMenu() {
       </button>
 
       {open && (
-        <div className="fade-in absolute right-0 z-40 mt-2 w-60 rounded-2xl border border-line bg-surface p-1.5 shadow-lg">
+        <div className="fade-in absolute right-0 z-40 mt-2 w-72 rounded-2xl border border-line bg-surface p-1.5 shadow-lg">
           <div className="px-2.5 py-2">
             <p className="text-xs text-muted">Signed in as</p>
             <p className="truncate text-sm font-medium">{user.email}</p>
+          </div>
+          <div className="border-t border-line py-1">
+            <ReminderSettings userId={user.id} />
           </div>
           <div className="border-t border-line pt-1">
             <button

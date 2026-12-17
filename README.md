@@ -74,6 +74,29 @@ cp .env.example .env.local
 
 Without it the app runs normally and that one page explains what's missing.
 
+## Installable app and push reminders
+
+Lingo is a PWA: `src/app/manifest.ts` plus the service worker in `public/sw.js`
+make it installable, and pages you have opened keep working offline (unvisited
+pages fall back to `public/offline.html`). The worker only registers in
+production builds (`npm run build && npm start`).
+
+Daily reminders are opt-in per device, from the account menu. They need
+Supabase sign-in, because the reminder is built from the account's streak and
+due phrases:
+
+1. Run `supabase/migrations/0004_push_subscriptions.sql`.
+2. `npx web-push generate-vapid-keys`, then set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`,
+   `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `SUPABASE_SERVICE_ROLE_KEY` and
+   `CRON_SECRET` (see `.env.example`).
+3. Schedule `GET /api/push/send` with `Authorization: Bearer $CRON_SECRET`.
+   `vercel.json` runs it daily at 16:00 UTC; on a plan that allows it, an hourly
+   schedule (`0 * * * *`) honours each learner's chosen hour exactly. Repeat
+   runs never double-send.
+
+A reminder goes out only if the learner hasn't practised that day. On iPhone
+and iPad, push works only after the app is added to the Home Screen (iOS 16.4+).
+
 ## The lexicon pipeline
 
 The lexicon is both the in-app dictionary and the gate that `npm run validate`

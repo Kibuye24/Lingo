@@ -3,6 +3,8 @@ import { Bricolage_Grotesque, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 import AuthGate from "@/components/AuthGate";
 import BottomNav from "@/components/BottomNav";
+import InstallPrompt from "@/components/InstallPrompt";
+import PwaManager from "@/components/PwaManager";
 import SiteHeader from "@/components/SiteHeader";
 import "./globals.css";
 
@@ -22,6 +24,13 @@ export const metadata: Metadata = {
     "Learn a language in phrases, out loud. Lessons, pronunciation drills and conversation practice.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Lingo", statusBarStyle: "default" },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
@@ -55,6 +64,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <AuthGate>{children}</AuthGate>
         </main>
         <BottomNav />
+        <InstallPrompt />
+        <PwaManager />
       </body>
     </html>
   );
