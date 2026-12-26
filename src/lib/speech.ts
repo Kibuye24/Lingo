@@ -99,7 +99,7 @@ const NEURAL_SPEED = { slower: 0.8, normal: 1, faster: 1.15 } as const;
 
 /** Longer texts go to the device voice: neural audio is for phrases and short replies. */
 const NEURAL_MAX_CHARS = 300;
-const TTS_CACHE = "lingo-tts-v2";
+const TTS_CACHE = "lingo-tts-v3";
 const TTS_CACHE_MAX = 400;
 const TTS_TIMEOUT_MS = 8000;
 /** How long a tap waits for a neural clip before the device voice takes over. */

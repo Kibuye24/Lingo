@@ -23,96 +23,83 @@ function languageName(locale: string): string | undefined {
   }
 }
 
-// ── Azure Speech (preferred) ────────────────────────────────────────────────
+// ── ElevenLabs (preferred) ──────────────────────────────────────────────────
 //
-// Azure's neural voices are recorded from native speakers of each language,
-// which matters more for a language course than a clever multilingual voice
-// with an accent. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION to use them.
+// One key, no cloud console: sign up at elevenlabs.io, copy the API key, set
+// ELEVENLABS_API_KEY. The voices are multilingual and read every course
+// language naturally.
 
-function azureConfig(): { key: string; region: string } | null {
-  const key = process.env.AZURE_SPEECH_KEY;
-  const region = process.env.AZURE_SPEECH_REGION;
-  return key && region ? { key, region: region.trim().toLowerCase() } : null;
+function elevenKey(): string | undefined {
+  return process.env.ELEVENLABS_API_KEY?.trim() || undefined;
 }
 
-interface AzureVoice {
-  name: string;
-  /** SSML prosody pitch, used to tell two characters apart when a language has one voice of that gender. */
-  pitch?: string;
-}
+/** Fast, cheap and multilingual; takes a language hint, which short phrases need. */
+const ELEVEN_MODEL = "eleven_flash_v2_5";
 
-/** Per language: the voice for each character — amara, leo, zuri, theo. */
-const AZURE_VOICES: Record<string, Record<string, AzureVoice>> = {
-  nl: {
-    amara: { name: "nl-NL-ColetteNeural" },
-    leo: { name: "nl-NL-MaartenNeural" },
-    zuri: { name: "nl-NL-FennaNeural" },
-    theo: { name: "nl-NL-MaartenNeural", pitch: "-8%" },
-  },
-  fr: {
-    amara: { name: "fr-FR-DeniseNeural" },
-    leo: { name: "fr-FR-HenriNeural" },
-    zuri: { name: "fr-FR-BrigitteNeural" },
-    theo: { name: "fr-FR-AlainNeural" },
-  },
-  es: {
-    amara: { name: "es-ES-ElviraNeural" },
-    leo: { name: "es-ES-AlvaroNeural" },
-    zuri: { name: "es-ES-AbrilNeural" },
-    theo: { name: "es-ES-ArnauNeural" },
-  },
-  de: {
-    amara: { name: "de-DE-KatjaNeural" },
-    leo: { name: "de-DE-ConradNeural" },
-    zuri: { name: "de-DE-AmalaNeural" },
-    theo: { name: "de-DE-KillianNeural" },
-  },
-  it: {
-    amara: { name: "it-IT-ElsaNeural" },
-    leo: { name: "it-IT-DiegoNeural" },
-    zuri: { name: "it-IT-IsabellaNeural" },
-    theo: { name: "it-IT-GiuseppeNeural" },
-  },
-  sw: {
-    amara: { name: "sw-KE-ZuriNeural" },
-    leo: { name: "sw-KE-RafikiNeural" },
-    zuri: { name: "sw-TZ-RehemaNeural" },
-    theo: { name: "sw-TZ-DaudiNeural" },
-  },
+/** ElevenLabs' stock voices, available to every account. Override with ELEVENLABS_VOICE_<NAME>. */
+const ELEVEN_VOICES: Record<string, { id: string; gender: "female" | "male" }> = {
+  amara: { id: "EXAVITQu4vr4xnSDxMaL", gender: "female" }, // Sarah
+  leo: { id: "JBFqnCBsd6RMkjVDRZzb", gender: "male" }, // George
+  zuri: { id: "Xb7hH8MSUJpSbSDYk0k2", gender: "female" }, // Alice
+  theo: { id: "nPczCjzI2devNBz1zQrb", gender: "male" }, // Brian
 };
 
-function escapeXml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+/** Voice ids that turned out to exist on this account, per character. */
+const elevenResolved = new Map<string, string>();
+
+/** If a stock voice id is not on the account, pick one of the account's own voices of that gender. */
+async function elevenFallbackVoice(key: string, character: string): Promise<string | null> {
+  const res = await fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key } });
+  if (!res.ok) return null;
+  const body = (await res.json()) as { voices?: { voice_id: string; labels?: { gender?: string } }[] };
+  const voices = body.voices ?? [];
+  const wanted = ELEVEN_VOICES[character]?.gender;
+  const pool = voices.filter((voice) => voice.labels?.gender === wanted);
+  const list = pool.length ? pool : voices;
+  if (!list.length) return null;
+  // amara/leo take the first of their gender, zuri/theo the second, so they stay distinct.
+  const slot = character === "zuri" || character === "theo" ? 1 : 0;
+  return list[slot % list.length].voice_id;
+}
+
+async function elevenRequest(key: string, voiceId: string, text: string, locale: string, signal?: AbortSignal) {
+  const model = process.env.ELEVENLABS_MODEL?.trim() || ELEVEN_MODEL;
+  return fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
+    method: "POST",
+    headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+    body: JSON.stringify({
+      text,
+      model_id: model,
+      // Only the v2.5 models accept a language hint; the others detect it from the text.
+      ...(model.includes("v2_5") ? { language_code: locale.split("-")[0].toLowerCase() } : {}),
+    }),
+    signal,
+  });
 }
 
 /** Returns MP3 bytes, or throws with a readable reason. */
-async function azureSpeech(text: string, locale: string, character: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-  const config = azureConfig();
-  if (!config) throw new Error("Azure Speech is not configured.");
-  const voice = AZURE_VOICES[locale.split("-")[0].toLowerCase()]?.[character];
-  if (!voice) throw new Error(`No Azure voice is mapped for ${locale}.`);
+async function elevenSpeech(text: string, locale: string, character: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  const key = elevenKey();
+  if (!key) throw new Error("ELEVENLABS_API_KEY is not set.");
+  const override = process.env[`ELEVENLABS_VOICE_${character.toUpperCase()}`]?.trim();
+  let voiceId = override || elevenResolved.get(character) || ELEVEN_VOICES[character]?.id || ELEVEN_VOICES.amara.id;
 
-  const voiceLang = voice.name.split("-").slice(0, 2).join("-");
-  const spoken = voice.pitch ? `<prosody pitch="${voice.pitch}">${escapeXml(text)}</prosody>` : escapeXml(text);
-  const ssml = `<speak version="1.0" xml:lang="${voiceLang}"><voice name="${voice.name}">${spoken}</voice></speak>`;
-
-  const res = await fetch(`https://${config.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
-    method: "POST",
-    headers: {
-      "Ocp-Apim-Subscription-Key": config.key,
-      "Content-Type": "application/ssml+xml",
-      "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
-      "User-Agent": "lingo",
-    },
-    body: ssml,
-    signal,
-  });
+  let res = await elevenRequest(key, voiceId, text, locale, signal);
+  if (!res.ok && (res.status === 400 || res.status === 404) && !override) {
+    // Most likely the stock voice is not on this account: use one that is.
+    const other = await elevenFallbackVoice(key, character);
+    if (other && other !== voiceId) {
+      voiceId = other;
+      res = await elevenRequest(key, voiceId, text, locale, signal);
+    }
+  }
   if (!res.ok) {
-    const detail = (await res.text().catch(() => "")).slice(0, 200);
-    throw new Error(`Azure Speech answered ${res.status} ${res.statusText}${detail ? `: ${detail}` : ""}`);
+    const detail = (await res.text().catch(() => "")).slice(0, 240);
+    throw new Error(`ElevenLabs answered ${res.status}${detail ? `: ${detail}` : ""}`);
   }
   const bytes = new Uint8Array(await res.arrayBuffer());
-  if (!bytes.length) throw new Error("Azure Speech returned no audio.");
+  if (!bytes.length) throw new Error("ElevenLabs returned no audio.");
+  elevenResolved.set(character, voiceId);
   return bytes;
 }
 
@@ -170,22 +157,22 @@ async function synthesise(apiKey: string, text: string, voice: string, language:
  */
 export async function GET(req: Request) {
   const apiKey = geminiKey();
-  const azure = azureConfig();
+  const eleven = !!elevenKey();
   const headers = { "Cache-Control": "no-store" };
   if (!new URL(req.url).searchParams.has("check")) {
-    return Response.json({ available: !!azure || !!apiKey }, { headers });
+    return Response.json({ available: eleven || !!apiKey }, { headers });
   }
 
-  const report: Record<string, unknown> = { available: !!azure || !!apiKey };
-  if (azure) {
+  const report: Record<string, unknown> = { available: eleven || !!apiKey };
+  if (eleven) {
     try {
-      await azureSpeech("Hello", "nl-NL", "amara");
-      report.azure = { working: true, region: azure.region };
+      await elevenSpeech("Hallo", "nl-NL", "amara");
+      report.elevenlabs = { working: true };
     } catch (error) {
-      report.azure = { working: false, region: azure.region, error: describe(error) };
+      report.elevenlabs = { working: false, error: describe(error) };
     }
   } else {
-    report.azure = { working: false, error: "AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are not both set." };
+    report.elevenlabs = { working: false, error: "ELEVENLABS_API_KEY is not set." };
   }
   if (apiKey) {
     const result = await synthesise(apiKey, "Hello", VOICES[0].neural, "English");
@@ -205,9 +192,9 @@ export async function GET(req: Request) {
  */
 export async function POST(req: Request) {
   const apiKey = geminiKey();
-  if (!apiKey && !azureConfig()) {
+  if (!apiKey && !elevenKey()) {
     return Response.json(
-      { error: "No voice service is set up. Add AZURE_SPEECH_KEY and AZURE_SPEECH_REGION — the device voice is used meanwhile." },
+      { error: "No voice service is set up. Add ELEVENLABS_API_KEY — the device voice is used meanwhile." },
       { status: 501 }
     );
   }
@@ -232,17 +219,17 @@ export async function POST(req: Request) {
   const language = languageName(locale);
 
   const cached = { "Cache-Control": "private, max-age=31536000, immutable" };
-  let azureError: string | undefined;
-  if (azureConfig()) {
+  let elevenError: string | undefined;
+  if (elevenKey()) {
     try {
-      const mp3 = await azureSpeech(text, locale, character.id, req.signal);
+      const mp3 = await elevenSpeech(text, locale, character.id, req.signal);
       return new Response(new Blob([mp3], { type: "audio/mpeg" }), { headers: cached });
     } catch (error) {
-      azureError = describe(error);
-      console.error("[tts] azure", azureError);
+      elevenError = describe(error);
+      console.error("[tts] elevenlabs", elevenError);
     }
   }
-  if (!apiKey) return Response.json({ error: "The voice service didn’t answer.", azure: azureError }, { status: 502 });
+  if (!apiKey) return Response.json({ error: "The voice service didn’t answer.", elevenlabs: elevenError }, { status: 502 });
 
   try {
     const { audio, failures } = await synthesise(apiKey, text, character.neural, language, req.signal);
