@@ -80,6 +80,12 @@ export interface SpeakOptions {
   rate?: number;
   /** Force one specific device voice (skips neural voices). */
   voiceURI?: string;
+  /**
+   * Wait for the neural voice instead of starting with the device voice. For
+   * speech that is not answering a tap (the tutor's replies), where a short
+   * wait is better than a different voice.
+   */
+  wait?: boolean;
   /** Read with this character instead of the one chosen in Settings. */
   voice?: VoiceId;
   /** Fires once when playback ends — finished, failed or replaced by another `speak()`. */
@@ -95,7 +101,7 @@ const NEURAL_SPEED = { slower: 0.8, normal: 1, faster: 1.15 } as const;
 const NEURAL_MAX_CHARS = 300;
 const TTS_CACHE = "lingo-tts-v1";
 const TTS_CACHE_MAX = 400;
-const TTS_TIMEOUT_MS = 8000;
+const TTS_TIMEOUT_MS = 6000;
 
 /** null = not known yet, true/false = the server said so this session. */
 let neuralState: boolean | null = null;
@@ -170,10 +176,74 @@ async function openTtsCache(): Promise<Cache | null> {
   }
 }
 
-/** Neural audio for a phrase — from the device cache if it was ever played, else from the server. */
-async function neuralAudio(text: string, locale: string, voice: VoiceId): Promise<Blob | null> {
-  const cache = await openTtsCache();
+/**
+ * Clips that are ready to play *right now*. A tap can only start audio
+ * reliably if playback begins inside the tap itself, so `speak()` plays a
+ * neural clip only when it is already here; anything else is read by the
+ * device voice at once while the clip is fetched for next time.
+ */
+const ready = new Map<string, Blob>();
+const READY_MAX = 80;
+
+function keep(key: string, blob: Blob) {
+  ready.delete(key);
+  ready.set(key, blob);
+  if (ready.size > READY_MAX) ready.delete(ready.keys().next().value as string);
+}
+
+const inFlight = new Map<string, Promise<Blob | null>>();
+
+/** Neural audio for a phrase — from memory or the device cache if it was ever played, else from the server. */
+function neuralAudio(text: string, locale: string, voice: VoiceId): Promise<Blob | null> {
   const key = ttsCacheKey(voice, locale, text);
+  const have = ready.get(key);
+  if (have) return Promise.resolve(have);
+  const running = inFlight.get(key);
+  if (running) return running;
+  const job = fetchNeuralAudio(text, locale, voice, key)
+    .then((blob) => {
+      if (blob) keep(key, blob);
+      return blob;
+    })
+    .finally(() => inFlight.delete(key));
+  inFlight.set(key, job);
+  return job;
+}
+
+// Warm-up queue: one request at a time, newest wins, so a page full of listen
+// buttons cannot flood the speech service.
+const warmQueue: (() => Promise<unknown>)[] = [];
+let warming = false;
+const WARM_MAX = 3;
+
+function pumpWarmQueue() {
+  if (warming) return;
+  const next = warmQueue.pop();
+  if (!next) return;
+  warming = true;
+  void next().finally(() => {
+    warming = false;
+    pumpWarmQueue();
+  });
+}
+
+/**
+ * Get a phrase's neural clip ready before anyone taps play. Safe to call from
+ * effects; does nothing when neural voices are off.
+ */
+export function prefetchSpeech(text: string, locale: string, voice?: VoiceId): void {
+  if (typeof window === "undefined" || neuralState === false) return;
+  const clean = text.trim();
+  if (!clean || clean.length > NEURAL_MAX_CHARS) return;
+  const id = getVoice(voice ?? getSettings().voice).id;
+  if (ready.has(ttsCacheKey(id, locale, text))) return;
+  warmQueue.push(() => neuralAudio(text, locale, id));
+  if (warmQueue.length > WARM_MAX) warmQueue.shift();
+  pumpWarmQueue();
+}
+
+async function fetchNeuralAudio(text: string, locale: string, voice: VoiceId, key: string): Promise<Blob | null> {
+  const cache = await openTtsCache();
   const hit = await cache?.match(key).catch(() => undefined);
   if (hit) return hit.blob();
 
@@ -216,31 +286,69 @@ async function neuralAudio(text: string, locale: string, voice: VoiceId): Promis
   }
 }
 
+/** When the synthesiser was last cancelled — some browsers swallow a speak() that follows at once. */
+let cancelledAt = 0;
+
+function cancelSynthesis() {
+  if (!synthesisSupported()) return;
+  const synth = window.speechSynthesis;
+  if (synth.speaking || synth.pending) {
+    synth.cancel();
+    cancelledAt = performance.now();
+  }
+}
+
 function speakWithDevice(text: string, opts: SpeakOptions, character: ReturnType<typeof getVoice>, end: () => void) {
   if (!synthesisSupported()) return end();
+  const synth = window.speechSynthesis;
   // Chrome queues utterances and gets stuck; always clear first.
-  window.speechSynthesis.cancel();
+  cancelSynthesis();
+  const token = speakToken;
 
-  const utterance = new SpeechSynthesisUtterance(text);
   const all = deviceVoices();
   const chosen =
     (opts.voiceURI && all.find((voice) => voice.voiceURI === opts.voiceURI)) ||
     pickDeviceVoice(all, opts.locale, character);
-  if (chosen) utterance.voice = chosen;
-  utterance.lang = chosen?.lang.replace("_", "-") ?? opts.locale;
-  utterance.rate = (opts.rate ?? DEVICE_SPEED[getSettings().audioSpeed] ?? DEVICE_SPEED.normal) * character.pace;
-  utterance.pitch = character.pitch;
+  const rate = (opts.rate ?? DEVICE_SPEED[getSettings().audioSpeed] ?? DEVICE_SPEED.normal) * character.pace;
 
-  // If the browser silently refuses (no gesture, no voice), don't leave the button "playing".
-  const stuck = setTimeout(end, 4000);
-  utterance.addEventListener("start", () => clearTimeout(stuck));
-  const finished = () => {
-    clearTimeout(stuck);
-    end();
+  let attempts = 0;
+  const say = () => {
+    if (token !== speakToken) return;
+    attempts += 1;
+    const utterance = new SpeechSynthesisUtterance(text);
+    if (chosen) utterance.voice = chosen;
+    utterance.lang = chosen?.lang.replace("_", "-") ?? opts.locale;
+    utterance.rate = rate;
+    utterance.pitch = character.pitch;
+
+    let started = false;
+    // A browser that silently drops the utterance gets one more try, then the
+    // button is released rather than left "playing".
+    const stuck = setTimeout(() => {
+      if (started || token !== speakToken) return;
+      synth.cancel();
+      if (attempts < 2) say();
+      else end();
+    }, 2500);
+    utterance.addEventListener("start", () => {
+      started = true;
+      clearTimeout(stuck);
+    });
+    const finished = () => {
+      clearTimeout(stuck);
+      // An "interrupted" error from our own retry must not end the retry.
+      if (token === speakToken && (started || attempts >= 2)) end();
+    };
+    utterance.addEventListener("end", finished);
+    utterance.addEventListener("error", finished);
+    // A paused synthesiser (Chrome after a tab switch) never speaks again until resumed.
+    synth.resume();
+    synth.speak(utterance);
   };
-  utterance.addEventListener("end", finished);
-  utterance.addEventListener("error", finished);
-  window.speechSynthesis.speak(utterance);
+
+  // Right after a cancel(), Chrome and Safari can drop the next utterance.
+  if (performance.now() - cancelledAt < 120) setTimeout(say, 80);
+  else say();
 }
 
 /**
@@ -270,8 +378,46 @@ export function speak(text: string, opts: SpeakOptions): void {
   if (!text.trim()) return end();
   if (neuralState === false || opts.voiceURI || text.length > NEURAL_MAX_CHARS) return device();
 
-  // iOS only lets an audio element play after it was started inside a tap, and
-  // the neural audio arrives after a network round trip — so start it now.
+  const playClip = (blob: Blob) => {
+    const audio = audioPlayer();
+    releasePlayer();
+    playerUrl = URL.createObjectURL(blob);
+    // Device-voice rates go far lower than an audio file can be slowed and still sound human.
+    const rate = opts.rate === undefined ? NEURAL_SPEED[settings.audioSpeed] ?? 1 : Math.min(Math.max(opts.rate, 0.6), 1.5);
+    audio.onended = () => {
+      releasePlayer();
+      end();
+    };
+    audio.onerror = () => {
+      releasePlayer();
+      device();
+    };
+    audio.src = playerUrl;
+    audio.defaultPlaybackRate = rate;
+    audio.playbackRate = rate;
+    audio.play().catch(() => {
+      if (token !== speakToken) return;
+      releasePlayer();
+      device();
+    });
+  };
+
+  // 1. The clip is already here: play it inside this tap.
+  const clip = ready.get(ttsCacheKey(character.id, opts.locale, text));
+  if (clip) return playClip(clip);
+
+  // 2. Not here yet. If the device can read this language itself, do that now —
+  //    a tap must never be met with silence — and fetch the clip for next time.
+  const deviceCanRead = synthesisSupported() && (deviceVoices().length === 0 || voicesFor(opts.locale).length > 0);
+  if (deviceCanRead && !opts.wait) {
+    device();
+    void neuralAudio(text, opts.locale, character.id);
+    return;
+  }
+
+  // 3. Waiting is the better choice (no device voice for this language, or the
+  //    caller asked): unlock the audio element inside the tap, then play the
+  //    clip when it arrives, falling back to the device voice.
   const audio = audioPlayer();
   audio.src = SILENCE;
   void audio.play().catch(() => {});
@@ -279,28 +425,8 @@ export function speak(text: string, opts: SpeakOptions): void {
   neuralAudio(text, opts.locale, character.id)
     .then((blob) => {
       if (token !== speakToken) return;
-      if (!blob) return device();
-
-      releasePlayer();
-      playerUrl = URL.createObjectURL(blob);
-      // Device-voice rates go far lower than an audio file can be slowed and still sound human.
-      const rate = opts.rate === undefined ? NEURAL_SPEED[settings.audioSpeed] ?? 1 : Math.min(Math.max(opts.rate, 0.6), 1.5);
-      audio.onended = () => {
-        releasePlayer();
-        end();
-      };
-      audio.onerror = () => {
-        releasePlayer();
-        device();
-      };
-      audio.src = playerUrl;
-      audio.defaultPlaybackRate = rate;
-      audio.playbackRate = rate;
-      audio.play().catch(() => {
-        if (token !== speakToken) return;
-        releasePlayer();
-        device();
-      });
+      if (blob) playClip(blob);
+      else device();
     })
     .catch(device);
 }
@@ -309,7 +435,7 @@ export function speak(text: string, opts: SpeakOptions): void {
 export function stopSpeaking(): void {
   speakToken += 1;
   releasePlayer();
-  if (synthesisSupported()) window.speechSynthesis.cancel();
+  cancelSynthesis();
   const end = endCurrent;
   endCurrent = null;
   end?.();

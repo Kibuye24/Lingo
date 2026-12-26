@@ -14,10 +14,9 @@ import {
   Settings,
   type LucideIcon,
 } from "lucide-react";
-import ReminderSettings from "./ReminderSettings";
 import StreakCalendar from "./StreakCalendar";
 import Flag from "./shell/Flag";
-import { displayName } from "./shell/MenuDrawer";
+import { useDisplayName } from "./shell/MenuDrawer";
 import { learnedPhraseCount } from "./shell/TopBar";
 import { languages } from "@/content";
 import { signOut, useSession } from "@/lib/auth";
@@ -43,8 +42,8 @@ const MASTERED_AFTER = 3;
 
 /**
  * Profile — who is learning and how it is going: the streak, the numbers, this
- * week, the practice calendar and each chosen language, then the few account
- * controls there are (settings, daily reminders for this device, signing out).
+ * week, the practice calendar and each chosen language, then the way into
+ * Settings and signing out.
  * Numbers are for the language in the URL, except the streaks, the week and
  * the calendar, which count any practice.
  */
@@ -56,7 +55,7 @@ export default function ProfileView({ language }: { language: LanguageConfig }) 
   const router = useRouter();
 
   const code = language.code;
-  const name = displayName(user?.email);
+  const name = useDisplayName();
   const lessonsDone = (lang: string) =>
     hydrated ? progress.lessonsCompleted.filter((key) => key.startsWith(`${lang}:`)).length : 0;
 
@@ -224,7 +223,7 @@ export default function ProfileView({ language }: { language: LanguageConfig }) 
         </ul>
       </section>
 
-      {/* Voice, speed, sounds and haptics live on their own page */}
+      {/* Goal, voice, reminders and account controls live on their own page */}
       <Link
         href={`/${code}/settings`}
         className="press group mt-12 flex items-center gap-4 rounded-[20px] bg-cream px-4 py-4 transition-colors hover:bg-soft"
@@ -234,13 +233,10 @@ export default function ProfileView({ language }: { language: LanguageConfig }) 
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[16px] font-semibold">Settings</span>
-          <span className="block text-[13px] text-muted">Voice, audio speed, sounds and haptics</span>
+          <span className="block text-[13px] text-muted">Daily goal, voice, reminders and account</span>
         </span>
         <ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
       </Link>
-
-      {/* Reminders belong to a signed-in learner on this device */}
-      {user && <ReminderSettings userId={user.id} title="Reminders" />}
 
       {user && (
         <section aria-labelledby="profile-account" className="mt-12">

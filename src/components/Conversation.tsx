@@ -123,7 +123,7 @@ export default function Conversation({
     // kills the mic outright), so a reply that lands mid-listen stays silent —
     // its Listen button is right there.
     if (micLiveRef.current) return;
-    speak(parseTutorReply(raw).target, { locale });
+    speak(parseTutorReply(raw).target, { locale, wait: true });
   }, [messages, autoSpeak, locale]);
 
   // Leaving the screen releases the microphone and stops the tutor mid-sentence.
