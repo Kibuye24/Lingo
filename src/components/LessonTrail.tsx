@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, Award, Check, ChevronDown, Lock, Play } from "lucide-react";
+import Photo from "./Photo";
 import { cn } from "@/lib/cn";
 import { useProgress, useHydrated } from "@/lib/hooks";
 import { computeUnitStates } from "@/lib/gating";
+import { photoTint, unitIcon, unitPhoto } from "@/content/art";
 import { levels } from "@/content/levels";
 import type { LanguageConfig, Lesson, Unit } from "@/lib/types";
 
@@ -18,7 +20,7 @@ interface Props {
 
 /**
  * The course for one level: a level card (how far along, one way to continue)
- * and then every module as a card with its lessons and its test.
+ * and then every module as a card — its photograph, its lessons and its test.
  *
  * Each module ends in a consolidation test that gates the next one: its
  * lessons stay locked until the previous module's test is passed. Completing a
@@ -151,6 +153,7 @@ export default function LessonTrail({ language, level, units, lessons }: Props) 
                       ? "Up next"
                       : `${total} lesson${total === 1 ? "" : "s"}`;
             const panelId = `module-${unit.id}`;
+            const UnitIcon = unitIcon(code, unit);
 
             return (
               <li
@@ -166,8 +169,27 @@ export default function LessonTrail({ language, level, units, lessons }: Props) 
                     aria-expanded={open}
                     aria-controls={panelId}
                     onClick={() => setToggled((prev) => ({ ...prev, [unit.id]: !open }))}
-                    className="press flex w-full items-center gap-4 rounded-[24px] p-5 text-left"
+                    className="press flex w-full items-center gap-4 rounded-[24px] p-4 text-left sm:p-5"
                   >
+                    <span className="relative shrink-0">
+                      <Photo
+                        id={unitPhoto(code, unit)}
+                        alt=""
+                        width={200}
+                        tint={photoTint(index)}
+                        className={cn("size-16 rounded-[16px]", moduleLocked && "opacity-60 grayscale")}
+                      >
+                        {/* Stands in for the photograph until it has loaded */}
+                        <span className="absolute inset-0 grid place-items-center text-ink/35">
+                          <UnitIcon className="size-6" strokeWidth={1.6} />
+                        </span>
+                      </Photo>
+                      {moduleLocked && (
+                        <span className="absolute -right-1.5 -bottom-1.5 grid size-7 place-items-center rounded-full bg-white text-muted shadow-soft">
+                          <Lock className="size-3.5" aria-label="Locked" />
+                        </span>
+                      )}
+                    </span>
                     <span className={cn("min-w-0 flex-1", moduleLocked && "opacity-60")}>
                       <span className="block font-sans text-[13px] font-normal tracking-normal text-muted">
                         Module {number}
@@ -213,10 +235,6 @@ export default function LessonTrail({ language, level, units, lessons }: Props) 
                       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-600">
                         <Check className="size-4" strokeWidth={3} />
                       </span>
-                    ) : moduleLocked ? (
-                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-muted">
-                        <Lock className="size-4" aria-label="Locked" />
-                      </span>
                     ) : null}
                     <ChevronDown
                       className={cn("size-4 shrink-0 text-muted transition-transform", open && "rotate-180")}
@@ -225,7 +243,7 @@ export default function LessonTrail({ language, level, units, lessons }: Props) 
                 </h3>
 
                 {open && (
-                  <ol id={panelId} className="px-5 pb-3">
+                  <ol id={panelId} className="px-4 pb-3 sm:px-5">
                     {unitLessons.map((lesson, i) => {
                       const isDone = done(lesson.id);
                       const isCurrent = current?.id === lesson.id;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Languages, LogOut, RotateCcw, UserRound, X } from "lucide-react";
+import { ChevronRight, Languages, LogOut, RotateCcw, Settings, UserRound, X } from "lucide-react";
 import Flag from "./Flag";
 import { useOverlay } from "./useOverlay";
 import { languages } from "@/content";
@@ -26,7 +26,7 @@ export function displayName(email: string | null | undefined): string {
   return local ? local.charAt(0).toUpperCase() + local.slice(1) : "";
 }
 
-/** Account drawer that slides in from the right: who you are, your languages, and sign out. */
+/** Account drawer that slides in from the right: who you are, your languages, settings, and sign out. */
 export default function MenuDrawer({ open, onClose, language }: Props) {
   const { mounted, visible } = useOverlay(open, onClose);
   const { user, configured } = useSession();
@@ -137,6 +137,15 @@ export default function MenuDrawer({ open, onClose, language }: Props) {
             <li>
               <DrawerLink href="/welcome" onClick={onClose} icon={<Languages className="size-5" strokeWidth={1.8} />}>
                 Change languages
+              </DrawerLink>
+            </li>
+            <li>
+              <DrawerLink
+                href={`/${language.code}/settings`}
+                onClick={onClose}
+                icon={<Settings className="size-5" strokeWidth={1.8} />}
+              >
+                Settings
               </DrawerLink>
             </li>
           </ul>

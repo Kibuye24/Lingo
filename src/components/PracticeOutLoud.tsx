@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Mic, RefreshCw, Square, Volume2 } from "lucide-react";
+import { Check, LoaderCircle, Mic, RefreshCw, Square, Volume2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useHydrated } from "@/lib/hooks";
 import { recordAttempt } from "@/lib/progress";
@@ -56,11 +56,15 @@ export default function PracticeOutLoud({ language, phrase, lesson, label, onAno
   const hydrated = useHydrated();
   const [count, bump] = useDailyCount(`${language.code}.${phrase.id}`);
   const [listening, setListening] = useState(false);
+  /** A recording is being transcribed (browsers without their own recogniser). */
+  const [processing, setProcessing] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [canListen, setCanListen] = useState(false);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listener = useRef<Listener | null>(null);
+  /** The learner pressed stop: an empty result is then their choice, not a failure. */
+  const stopped = useRef(false);
 
   const canSpeak = hydrated && recognitionSupported();
   const done = count >= GOAL;
@@ -70,7 +74,7 @@ export default function PracticeOutLoud({ language, phrase, lesson, label, onAno
     loadVoices().then(() => alive && setCanListen(speechSupported()));
     return () => {
       alive = false;
-      listener.current?.stop();
+      listener.current?.cancel();
     };
   }, []);
 
@@ -78,12 +82,18 @@ export default function PracticeOutLoud({ language, phrase, lesson, label, onAno
     setError(null);
     setAttempt(null);
     setListening(true);
+    stopped.current = false;
     listener.current = listen({
       locale: language.locale,
+      onProcessing: () => {
+        setListening(false);
+        setProcessing(true);
+      },
       onFinal: (text) => {
         setListening(false);
+        setProcessing(false);
         if (!text) {
-          setError("Didn’t catch anything — try again a little louder.");
+          if (!stopped.current) setError("Didn’t catch anything — try again a little louder.");
           return;
         }
         const scored = scoreAttempt(phrase.target, text);
@@ -93,29 +103,34 @@ export default function PracticeOutLoud({ language, phrase, lesson, label, onAno
       },
       onError: (message) => {
         setListening(false);
-        setError(message === "unsupported" ? "Speech recognition isn’t available in this browser." : message);
+        setProcessing(false);
+        setError(message);
       },
     });
     // `bump` is stable in behaviour; listing it would restart nothing useful.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language, phrase, lesson]);
 
+  // The button leaves "listening" at once; the result (if any) follows.
   const stop = () => {
+    stopped.current = true;
     listener.current?.stop();
     setListening(false);
   };
 
   const message = listening
     ? "Listening… say it clearly."
-    : error
-      ? error
-      : attempt && attempt.score < PASS
-        ? `Heard “${attempt.transcript}”. Listen once more, then try again.`
-        : count === 0
-          ? `Say it out loud ${GOAL} times today.`
-          : done
-            ? "Three times — it’s sticking. Come back tomorrow for a new one."
-            : `Nice! ${GOAL - count} more ${GOAL - count === 1 ? "time" : "times"} to go.`;
+    : processing
+      ? "Working out what you said…"
+      : error
+        ? error
+        : attempt && attempt.score < PASS
+          ? `Heard “${attempt.transcript}”. Listen once more, then try again.`
+          : count === 0
+            ? `Say it out loud ${GOAL} times today.`
+            : done
+              ? "Three times — it’s sticking. Come back tomorrow for a new one."
+              : `Nice! ${GOAL - count} more ${GOAL - count === 1 ? "time" : "times"} to go.`;
 
   return (
     <div className="relative rounded-[28px] bg-cream p-6 ring-1 ring-black/[0.04]">
@@ -161,8 +176,15 @@ export default function PracticeOutLoud({ language, phrase, lesson, label, onAno
         <button
           type="button"
           onClick={() => {
-            setPlaying(true);
-            speak(phrase.target, { locale: language.locale, onEnd: () => setPlaying(false) });
+            let ended = false;
+            speak(phrase.target, {
+              locale: language.locale,
+              onEnd: () => {
+                ended = true;
+                setPlaying(false);
+              },
+            });
+            if (!ended) setPlaying(true);
           }}
           disabled={!canListen}
           aria-label="Listen"
@@ -179,7 +201,7 @@ export default function PracticeOutLoud({ language, phrase, lesson, label, onAno
         <button
           type="button"
           onClick={listening ? stop : start}
-          disabled={!canSpeak}
+          disabled={!canSpeak || processing}
           aria-pressed={listening}
           aria-label={listening ? "Stop speaking" : "Speak"}
           className={cn(
@@ -206,16 +228,20 @@ export default function PracticeOutLoud({ language, phrase, lesson, label, onAno
           ) : (
             <>
               <span className="grid size-9 place-items-center rounded-full bg-white/12 ring-1 ring-white/20">
-                <Mic className="size-[18px] text-white" strokeWidth={2} />
+                {processing ? (
+                  <LoaderCircle className="size-[18px] animate-spin text-white" strokeWidth={2} />
+                ) : (
+                  <Mic className="size-[18px] text-white" strokeWidth={2} />
+                )}
               </span>
-              Tap to speak
+              {processing ? "One moment…" : "Tap to speak"}
             </>
           )}
         </button>
       </div>
       {hydrated && !canSpeak && (
         <p className="mt-3 text-center text-[12px] text-ink-soft/70">
-          Speaking practice needs Chrome, Edge or Safari. Listening still works here.
+          This browser can’t use the microphone. Listening still works here.
         </p>
       )}
     </div>

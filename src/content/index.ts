@@ -1,9 +1,10 @@
 import type { LanguageConfig, Lesson } from "@/lib/types";
 import { dutch } from "./nl";
 import { french } from "./fr";
+import { spanish } from "./es";
 
 /** Every language the app ships. Order is the order shown on the picker. */
-export const languages: LanguageConfig[] = [dutch, french];
+export const languages: LanguageConfig[] = [dutch, french, spanish];
 
 export const defaultLanguage = dutch.code;
 

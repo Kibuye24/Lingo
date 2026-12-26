@@ -4,18 +4,29 @@ import { useChat } from "@ai-sdk/react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, ChevronRight, Keyboard, Mic, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUp,
+  ChevronRight,
+  Keyboard,
+  LoaderCircle,
+  Mic,
+  Sparkles,
+  Square,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import AudioButton from "./AudioButton";
 import { CIRCLE } from "./shell/TopBar";
 import { allPhrases } from "@/content";
 import { cn } from "@/lib/cn";
 import { useHydrated, useProgress } from "@/lib/hooks";
-import { listen, recognitionSupported, speak, type Listener } from "@/lib/speech";
+import { listen, recognitionSupported, speak, stopSpeaking, type Listener } from "@/lib/speech";
 import { targetIsComplete, parseTutorReply } from "@/lib/tutorReply";
 import type { LanguageConfig } from "@/lib/types";
 
 /** The hero's big word: "let's talk" in the language being learnt. */
-const LETS_TALK: Record<string, string> = { nl: "Praten.", fr: "Parlons." };
+const LETS_TALK: Record<string, string> = { nl: "Praten.", fr: "Parlons.", es: "Hablemos." };
 
 /** How many topics show before "Show all". */
 const TOPICS_SHOWN = 6;
@@ -33,6 +44,11 @@ const EQ_BARS = [30, 55, 80, 45, 95, 60, 35, 70, 50, 85, 40, 65, 30];
  *
  * Arriving with `?lesson=<id>` (from the end of a lesson) skips the picker and
  * opens that lesson's scenario directly.
+ *
+ * The microphone is a small state machine — idle → listening → (transcribing)
+ * → idle — with one rule: every way out of "listening" is handled here, and
+ * the mic and the tutor's voice never run at the same time. Starting the mic
+ * silences the tutor; a reply that lands while the mic is open is not spoken.
  */
 export default function Conversation({
   language,
@@ -52,8 +68,14 @@ export default function Conversation({
   const [input, setInput] = useState("");
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [listening, setListening] = useState(false);
+  /** A recording is being transcribed (browsers without their own recogniser). */
+  const [transcribing, setTranscribing] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const listenerRef = useRef<Listener | null>(null);
+  /** Mirrors "the mic is live" for code that must not wait for a render. */
+  const micLiveRef = useRef(false);
+  /** The learner pressed stop: an empty result is then their choice, not a failure. */
+  const stoppedRef = useRef(false);
   /** Bumped on leaving a conversation, so a late mic result can't land in the next one. */
   const sessionRef = useRef(0);
   const spokenRef = useRef<Set<string>>(new Set());
@@ -97,55 +119,93 @@ export default function Conversation({
     if (!targetIsComplete(raw) || spokenRef.current.has(last.id)) return;
 
     spokenRef.current.add(last.id);
+    // Speaking into an open mic makes it transcribe the tutor (and on iPhone
+    // kills the mic outright), so a reply that lands mid-listen stays silent —
+    // its Listen button is right there.
+    if (micLiveRef.current) return;
     speak(parseTutorReply(raw).target, { locale });
   }, [messages, autoSpeak, locale]);
+
+  // Leaving the screen releases the microphone and stops the tutor mid-sentence.
+  useEffect(
+    () => () => {
+      listenerRef.current?.cancel();
+      stopSpeaking();
+    },
+    []
+  );
 
   useEffect(() => {
     if (messages.length === 0) return;
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
 
-  const toggleMic = () => {
-    if (listening) {
-      listenerRef.current?.stop();
-      setListening(false);
-      return;
-    }
+  /** Every exit from listening goes through here. */
+  const micIdle = () => {
+    micLiveRef.current = false;
+    listenerRef.current = null;
+    setListening(false);
+    setTranscribing(false);
+  };
+
+  /** Must run inside the tap itself — browsers refuse a microphone opened later. */
+  const startMic = () => {
+    // One listener at a time; listen() also silences the tutor before the mic opens.
+    listenerRef.current?.cancel();
     setMicError(null);
+    setTranscribing(false);
     setListening(true);
+    micLiveRef.current = true;
+    stoppedRef.current = false;
+
     const session = sessionRef.current;
     const current = () => sessionRef.current === session;
-    listenerRef.current = listen({
+    const listener = listen({
       locale,
       onPartial: (text) => current() && setInput(text),
-      onFinal: (text) => {
+      onProcessing: () => {
         if (!current()) return;
         setListening(false);
+        setTranscribing(true);
+      },
+      onFinal: (text) => {
+        if (!current()) return;
+        micIdle();
         if (text) send(text);
-        else setMicError("Didn't catch that — try again.");
+        else if (!stoppedRef.current) setMicError("Didn’t catch that — tap the mic and try again.");
       },
       onError: (message) => {
         if (!current()) return;
-        setListening(false);
+        micIdle();
         setMicError(message);
       },
     });
+    // listen() may already have failed (and reset the state) before returning.
+    if (micLiveRef.current) listenerRef.current = listener;
   };
+
+  /** Stop always works: the button resets now, and whatever was heard follows. */
+  const stopMic = () => {
+    stoppedRef.current = true;
+    listenerRef.current?.stop();
+    setListening(false);
+  };
+
+  const toggleMic = () => (listening ? stopMic() : startMic());
 
   /** Open the conversation on a topic ("" = talk about anything). */
   const begin = (lessonId: string, withMic: boolean) => {
     setScenarioId(lessonId);
     setOpen(true);
-    if (withMic && micSupported) toggleMic();
+    if (withMic && micSupported) startMic();
   };
 
   /** Back to the picker: a fresh conversation next time. */
   const leave = () => {
     sessionRef.current += 1;
-    if (listening) {
-      listenerRef.current?.stop();
-      setListening(false);
-    }
+    listenerRef.current?.cancel();
+    micIdle();
+    stopSpeaking();
     setMicError(null);
     setInput("");
     setMessages([]);
@@ -263,7 +323,10 @@ export default function Conversation({
         </div>
         <button
           type="button"
-          onClick={() => setAutoSpeak((on) => !on)}
+          onClick={() => {
+            if (autoSpeak) stopSpeaking();
+            setAutoSpeak(!autoSpeak);
+          }}
           aria-pressed={autoSpeak}
           aria-label="Speak replies out loud"
           title={autoSpeak ? "Replies are spoken out loud" : "Replies are silent"}
@@ -365,14 +428,21 @@ export default function Conversation({
             <button
               type="button"
               onClick={toggleMic}
+              disabled={transcribing}
               aria-pressed={listening}
-              aria-label={listening ? "Stop listening" : `Speak in ${nameEn}`}
+              aria-label={listening ? "Stop listening" : transcribing ? "Working out what you said" : `Speak in ${nameEn}`}
               className={cn(
                 "press grid size-12 shrink-0 place-items-center rounded-full transition-colors",
                 listening ? "listening bg-brand-500 text-white" : "bg-ink text-white hover:bg-ink-soft"
               )}
             >
-              {listening ? <Square className="size-4 fill-current" /> : <Mic className="size-5" strokeWidth={1.8} />}
+              {listening ? (
+                <Square className="size-4 fill-current" />
+              ) : transcribing ? (
+                <LoaderCircle className="size-5 animate-spin" strokeWidth={1.8} />
+              ) : (
+                <Mic className="size-5" strokeWidth={1.8} />
+              )}
             </button>
           )}
           <div className="relative min-w-0 flex-1">
@@ -381,7 +451,7 @@ export default function Conversation({
               onChange={(event) => setInput(event.target.value)}
               lang={locale}
               aria-label={`Your message in ${nameEn}`}
-              placeholder={listening ? "" : `Type or speak in ${nameEn}…`}
+              placeholder={listening ? "" : transcribing ? "Working out what you said…" : `Type or speak in ${nameEn}…`}
               autoFocus={hydrated && !micSupported}
               className="h-12 w-full rounded-full bg-soft px-4 text-[16px] outline-none placeholder:text-muted focus:bg-soft-hover"
             />

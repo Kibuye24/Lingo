@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Square } from "lucide-react";
+import { LoaderCircle, Mic, MicOff, Square } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { listen, recognitionSupported, type Listener } from "@/lib/speech";
 import { useHydrated } from "@/lib/hooks";
@@ -34,7 +34,8 @@ interface Props {
 /**
  * The speak control: a round mic that listens, scores the attempt against
  * `target` and shows which words landed. Ink when idle; lilac with ping rings
- * and an equaliser while listening.
+ * and an equaliser while listening; a spinner while a recording is being
+ * transcribed (browsers without a recogniser of their own).
  */
 export default function SpeakCheck({
   target,
@@ -46,30 +47,34 @@ export default function SpeakCheck({
   size = "md",
 }: Props) {
   const hydrated = useHydrated();
-  const [state, setState] = useState<"idle" | "listening">("idle");
+  const [state, setState] = useState<"idle" | "listening" | "processing">("idle");
   const [partial, setPartial] = useState("");
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listenerRef = useRef<Listener | null>(null);
+  /** The learner pressed stop: an empty result is then their choice, not a failure. */
+  const stoppedRef = useRef(false);
 
   const supported = hydrated ? recognitionSupported() : null;
 
-  useEffect(() => () => listenerRef.current?.stop(), []);
+  useEffect(() => () => listenerRef.current?.cancel(), []);
 
   const start = useCallback(() => {
     setError(null);
     setAttempt(null);
     setPartial("");
     setState("listening");
+    stoppedRef.current = false;
 
     listenerRef.current = listen({
       locale,
       onPartial: setPartial,
+      onProcessing: () => setState("processing"),
       onFinal: (text) => {
         setState("idle");
         setPartial("");
         if (!text) {
-          setError("Didn’t catch anything — try again a little louder.");
+          if (!stoppedRef.current) setError("Didn’t catch anything — try again a little louder.");
           return;
         }
         const scored = scoreAttempt(target, text);
@@ -78,12 +83,15 @@ export default function SpeakCheck({
       },
       onError: (message) => {
         setState("idle");
+        setPartial("");
         setError(message);
       },
     });
   }, [target, locale, onScored]);
 
+  // The button leaves "listening" at once; the result (if any) follows.
   const stop = () => {
+    stoppedRef.current = true;
     listenerRef.current?.stop();
     setState("idle");
   };
@@ -99,7 +107,7 @@ export default function SpeakCheck({
       <div className="flex items-start gap-3 rounded-[20px] bg-soft px-4 py-3.5 text-left">
         <MicOff className="mt-0.5 size-[18px] shrink-0 text-muted" strokeWidth={1.9} />
         <p className="text-[13px] leading-relaxed text-ink-soft">
-          Your browser can’t do speech recognition. Chrome or Edge will let you practise speaking —
+          This browser can’t use the microphone. Chrome, Edge or Safari will let you practise speaking —
           everything else here still works.
         </p>
       </div>
@@ -107,14 +115,16 @@ export default function SpeakCheck({
   }
 
   const listening = state === "listening";
+  const processing = state === "processing";
   const label = sayLabel ?? (lg ? "Say it out loud" : "Say it");
 
   const mic = (
     <button
       type="button"
       onClick={listening ? stop : start}
+      disabled={processing}
       aria-pressed={listening}
-      aria-label={listening ? "Stop listening" : label}
+      aria-label={listening ? "Stop listening" : processing ? "Working out what you said" : label}
       className={cn(
         "press relative grid shrink-0 place-items-center rounded-full text-white transition-colors duration-300",
         lg ? "size-20" : "size-12",
@@ -133,6 +143,8 @@ export default function SpeakCheck({
       )}
       {listening ? (
         <Square className={cn("relative fill-current", lg ? "size-6" : "size-4")} />
+      ) : processing ? (
+        <LoaderCircle className={cn("relative animate-spin", lg ? "size-8" : "size-5")} strokeWidth={1.8} />
       ) : (
         <Mic className={cn("relative", lg ? "size-8" : "size-5")} strokeWidth={1.8} />
       )}
@@ -153,6 +165,8 @@ export default function SpeakCheck({
             />
           ))}
         </>
+      ) : processing ? (
+        <span className="text-[14px] font-semibold text-muted">Working out what you said…</span>
       ) : (
         <span className="text-[14px] font-semibold text-ink">{label}</span>
       )}
@@ -183,11 +197,15 @@ export default function SpeakCheck({
         <p className={cn("target text-[15px] text-muted italic", lg && "text-center")}>&ldquo;{partial}&rdquo;</p>
       )}
 
-      {!attempt && !partial && hint && !listening && (
+      {!attempt && !partial && hint && !listening && !processing && (
         <p className={cn("text-[13px] leading-relaxed text-muted", lg && "mx-auto max-w-[36ch] text-center")}>{hint}</p>
       )}
 
-      {error && <p className="rounded-[16px] bg-bad-soft px-4 py-3 text-[14px] text-bad">{error}</p>}
+      {error && (
+        <p role="alert" className="rounded-[16px] bg-bad-soft px-4 py-3 text-[14px] leading-snug text-bad">
+          {error}
+        </p>
+      )}
 
       {attempt && <AttemptDetail attempt={attempt} locale={locale} />}
     </div>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
+import LevelSwitcher from "./LevelSwitcher";
 import { cn } from "@/lib/cn";
 import { levels, type Level } from "@/content/levels";
 
@@ -93,8 +94,8 @@ export function StudyEmpty({
 }
 
 /**
- * A1 / A2 switcher for the sections that are split by level. It only appears
- * once more than one level has material — a lone pill is not a choice.
+ * A1 → C2 switcher for the sections that are split by level. Always shown:
+ * it is how a learner sees which level they are on and what else exists.
  */
 export function LevelPills({
   lang,
@@ -108,33 +109,8 @@ export function LevelPills({
   current: Level;
   hasContent: (level: Level) => boolean;
 }) {
-  const ready = levels.filter((level) => hasContent(level.id));
-  if (ready.length < 2) return null;
-
-  return (
-    <nav aria-label="Level" className="mt-8 flex gap-2">
-      {levels.map((level) => {
-        const on = level.id === current;
-        return (
-          <Link
-            key={level.id}
-            href={`/${lang}/${level.slug}/${section}`}
-            aria-current={on ? "page" : undefined}
-            className={cn(
-              "press grid h-10 place-items-center rounded-full px-4 text-[14px] font-semibold transition-colors",
-              on
-                ? "bg-ink text-white"
-                : hasContent(level.id)
-                  ? "bg-soft text-ink hover:bg-soft-hover"
-                  : "bg-soft/60 text-muted hover:text-ink"
-            )}
-          >
-            {level.id}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+  const ready = levels.map((level) => level.id).filter(hasContent);
+  return <LevelSwitcher lang={lang} section={section} current={current} ready={ready} />;
 }
 
 /** The other level's slug, when it has material and this one does not. */

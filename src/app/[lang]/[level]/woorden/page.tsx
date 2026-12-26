@@ -8,6 +8,7 @@ import {
   fallbackLevel,
 } from "@/components/StudyBlocks";
 import { getLanguage, languageCodes } from "@/content";
+import { vocabIcon } from "@/content/art";
 import { contentForLevel, levelFromSlug, levels, type Level } from "@/content/levels";
 
 export function generateStaticParams() {
@@ -58,7 +59,7 @@ export default async function VocabIndex({ params }: PageProps<"/[lang]/[level]/
               <li key={set.id}>
                 <TileCard
                   href={`/${language.code}/${slug}/woorden/${set.id}`}
-                  emoji={set.icon}
+                  Icon={vocabIcon(language.code, set)}
                   title={set.title}
                   titleLang={language.locale}
                   subtitle={`${set.titleEn} · ${set.items.length} words`}

@@ -5,9 +5,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /**
- * A month grid of practice days, expanded from the streak row on the home
- * screen and shown on the profile page. Shows more than the last seven days so a run feels like a run —
- * active days filled, today ringed, with month-to-month paging.
+ * A month grid of practice days, shown on the profile page. Shows more than
+ * the last seven days so a run feels like a run — active days filled, today
+ * ringed, with month-to-month paging.
  */
 export default function StreakCalendar({ activeDays }: { activeDays: string[] }) {
   const active = new Set(activeDays);

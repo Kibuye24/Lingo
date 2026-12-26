@@ -8,6 +8,7 @@ import {
   fallbackLevel,
 } from "@/components/StudyBlocks";
 import { getLanguage, languageCodes } from "@/content";
+import { grammarIcon } from "@/content/art";
 import { contentForLevel, levelFromSlug, levels, type Level } from "@/content/levels";
 
 export function generateStaticParams() {
@@ -59,7 +60,7 @@ export default async function GrammarIndex({
               <li key={point.id}>
                 <TileCard
                   href={`/${language.code}/${slug}/grammatica/${point.id}`}
-                  emoji={point.icon}
+                  Icon={grammarIcon(language.code, point)}
                   title={point.title}
                   titleLang={language.locale}
                   subtitle={point.titleEn}

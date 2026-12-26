@@ -3,11 +3,11 @@ import SentenceBuilder from "@/components/SentenceBuilder";
 import {
   LevelPills,
   StudyEmpty,
-  StudyHeading,
   StudyTitle,
   fallbackLevel,
 } from "@/components/StudyBlocks";
 import { getLanguage, languageCodes } from "@/content";
+import { drillIcon, iconTint } from "@/content/art";
 import { contentForLevel, levelFromSlug, levels, type Level } from "@/content/levels";
 
 export function generateStaticParams() {
@@ -46,15 +46,33 @@ export default async function BuildPage({ params }: PageProps<"/[lang]/[level]/b
         />
       )}
 
-      {sentenceDrills.map((drill) => (
-        <section key={drill.id} aria-labelledby={`drill-${drill.id}`} className="mt-12">
-          <StudyHeading id={`drill-${drill.id}`} lang={language.locale}>
-            {drill.title}
-          </StudyHeading>
-          <p className="-mt-2 mb-5 text-[15px] leading-relaxed text-muted">{drill.blurb}</p>
-          <SentenceBuilder language={language} drill={drill} />
-        </section>
-      ))}
+      {sentenceDrills.map((drill, i) => {
+        const Icon = drillIcon(language.code, drill);
+        return (
+          <section key={drill.id} aria-labelledby={`drill-${drill.id}`} className="mt-12">
+            <div className="mb-4 flex items-center gap-3.5">
+              <span
+                aria-hidden
+                className={`${iconTint(i)} grid size-11 shrink-0 place-items-center rounded-full`}
+              >
+                <Icon className="size-5" strokeWidth={1.8} />
+              </span>
+              <div className="min-w-0">
+                <h2
+                  id={`drill-${drill.id}`}
+                  lang={language.locale}
+                  className="text-[20px] leading-tight font-bold tracking-[-0.02em]"
+                >
+                  {drill.title}
+                </h2>
+                <p className="text-[13px] text-muted">{drill.titleEn}</p>
+              </div>
+            </div>
+            <p className="mb-5 text-[15px] leading-relaxed text-muted">{drill.blurb}</p>
+            <SentenceBuilder language={language} drill={drill} />
+          </section>
+        );
+      })}
     </>
   );
 }

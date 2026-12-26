@@ -2,13 +2,18 @@
 
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, MessageCircle, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, MessageCircle, Play, X } from "lucide-react";
 import AudioButton from "./AudioButton";
+import Photo from "./Photo";
 import PhraseStep from "./PhraseStep";
 import SpeakCheck from "./SpeakCheck";
 import { cn } from "@/lib/cn";
+import { unitPhoto } from "@/content/art";
 import type { LanguageConfig, Lesson } from "@/lib/types";
 import { markLessonComplete, recordAttempt } from "@/lib/progress";
+import { feedbackComplete, feedbackCorrect, feedbackWrong } from "@/lib/feedback";
+import { getSettings } from "@/lib/settings";
+import { speak } from "@/lib/speech";
 
 type Stage =
   | { kind: "intro" }
@@ -20,6 +25,15 @@ interface Props {
   language: LanguageConfig;
   lesson: Lesson;
 }
+
+/** Sound and buzz for a spoken attempt: 65 is a pass, as in the review schedule. */
+function scoredFeedback(score: number) {
+  if (score >= 65) feedbackCorrect();
+  else feedbackWrong();
+}
+
+/** Behind the intro photograph until it arrives, dark enough to carry white text on its own. */
+const INTRO_TINT = "bg-[linear-gradient(135deg,#b9a6cf_0%,#7d6b8c_55%,#5c4e6a_100%)]";
 
 const ROUND = "press grid size-11 shrink-0 place-items-center rounded-full bg-soft text-ink hover:bg-soft-hover";
 const PRIMARY =
@@ -99,6 +113,7 @@ export default function LessonRunner({ language, lesson }: Props) {
   const [scores, setScores] = useState<number[]>([]);
   const { code, locale } = language;
   const pathHref = `/${code}/${lesson.level.toLowerCase()}/pad`;
+  const unit = language.units.find((candidate) => candidate.id === lesson.unit);
 
   const steps = useMemo(
     () => lesson.phrases.length + 2, // phrases + dialogue + done
@@ -113,15 +128,24 @@ export default function LessonRunner({ language, lesson }: Props) {
           ? lesson.phrases.length + 1
           : steps;
 
+  // Moving forward to a phrase reads it aloud once, when Settings → Autoplay is
+  // on. Called only from the Continue/Start taps, so audio never starts before
+  // the learner has touched the page, and going back doesn't replay.
+  const showPhrase = (index: number) => {
+    setStage({ kind: "phrase", index });
+    if (getSettings().autoplay) speak(lesson.phrases[index].target, { locale });
+  };
+
   const next = () => {
-    if (stage.kind === "intro") return setStage({ kind: "phrase", index: 0 });
+    if (stage.kind === "intro") return showPhrase(0);
     if (stage.kind === "phrase") {
       return stage.index + 1 < lesson.phrases.length
-        ? setStage({ kind: "phrase", index: stage.index + 1 })
+        ? showPhrase(stage.index + 1)
         : setStage({ kind: "dialogue" });
     }
     if (stage.kind === "dialogue") {
       markLessonComplete(code, lesson.id);
+      feedbackComplete();
       return setStage({ kind: "done" });
     }
   };
@@ -210,12 +234,44 @@ export default function LessonRunner({ language, lesson }: Props) {
 
       {stage.kind === "intro" && (
         <>
-          <section className="flex-1 pt-8 pb-6 sm:pt-12">
-            <p className="text-[15px] text-muted">Lesson · {lesson.level}</p>
-            <h1 lang={locale} className="mt-3 text-[38px] leading-[1.05] font-extrabold tracking-[-0.04em] sm:text-[44px]">
-              {lesson.title}
-            </h1>
-            <p className="mt-3 text-[18px] leading-relaxed text-ink-soft">{lesson.canDo}</p>
+          <section className="flex-1 pt-6 pb-6 sm:pt-8">
+            {/* Hero — the module's photograph, the lesson's name, one round way in */}
+            <div className="group relative overflow-hidden rounded-[28px] shadow-soft">
+              <Photo
+                id={unitPhoto(code, unit ?? { id: lesson.unit, titleEn: lesson.titleEn })}
+                alt=""
+                width={1100}
+                priority
+                tint={INTRO_TINT}
+                className="aspect-[4/3] sm:aspect-[21/9]"
+                imgClassName="transition-transform duration-[1.2s] ease-[var(--ease-out-soft)] group-hover:scale-[1.03]"
+              />
+              <div
+                aria-hidden
+                className="absolute inset-0"
+                style={{
+                  background:
+                    "radial-gradient(130% 150% at 0% 100%, rgb(23 25 35 / 0.62) 0%, rgb(23 25 35 / 0.3) 40%, rgb(23 25 35 / 0) 66%)",
+                }}
+              />
+              <div className="absolute bottom-0 left-0 max-w-[74%] p-5 pb-6 text-white sm:p-7 sm:pb-8">
+                <p className="text-[13px] font-medium text-white/85">
+                  {unit ? `${unit.titleEn} · ${lesson.level}` : `Lesson · ${lesson.level}`}
+                </p>
+                <h1 lang={locale} className="mt-1 text-[26px] leading-[1.1] font-bold tracking-[-0.03em] sm:text-[32px]">
+                  {lesson.title}
+                </h1>
+              </div>
+              <button
+                type="button"
+                onClick={next}
+                aria-label={`Start lesson: ${lesson.titleEn}`}
+                className="press absolute right-4 bottom-4 grid size-14 place-items-center rounded-full bg-white text-ink shadow-lift transition-transform hover:scale-105 sm:right-6 sm:bottom-6 sm:size-16"
+              >
+                <Play className="ml-0.5 size-5 fill-ink sm:size-6" />
+              </button>
+            </div>
+            <p className="mt-6 text-[18px] leading-relaxed text-ink-soft">{lesson.canDo}</p>
 
             <h2 className="mt-10 mb-4 text-[20px] font-bold tracking-[-0.02em]">
               You’ll learn {lesson.phrases.length} phrases
@@ -251,6 +307,7 @@ export default function LessonRunner({ language, lesson }: Props) {
               phrase={lesson.phrases[stage.index]}
               onScored={(attempt) => {
                 recordAttempt(code, lesson.phrases[stage.index].id, lesson.id, attempt.score);
+                scoredFeedback(attempt.score);
                 setScores((list) => [...list, attempt.score]);
               }}
             />
@@ -362,6 +419,7 @@ function DialogueRunner({
                 size="lg"
                 onScored={(attempt) => {
                   recordAttempt(code, `${lesson.id}-dialogue-${turn}`, lesson.id, attempt.score);
+                  scoredFeedback(attempt.score);
                   onScore(attempt.score);
                 }}
                 hint="Say it from the cue — then reveal to compare."

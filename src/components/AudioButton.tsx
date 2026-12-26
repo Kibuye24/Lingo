@@ -25,7 +25,8 @@ type Mode = "normal" | "slow";
 /**
  * Round listen buttons: a speaker for normal speed and, with `withSlow`, a
  * turtle for half speed. The one that is playing turns lilac and shows
- * equaliser bars. Both stay disabled until the device's voices have loaded.
+ * equaliser bars. Both stay disabled until a voice is known to exist — a neural
+ * voice from the server, or one of the device's own.
  */
 export default function AudioButton({ text, locale, withSlow, size = "md", label, slowLabel, tone = "soft" }: Props) {
   const [ready, setReady] = useState(false);
@@ -40,9 +41,19 @@ export default function AudioButton({ text, locale, withSlow, size = "md", label
   }, []);
 
   const play = (mode: Mode) => {
-    setPlaying(mode);
-    // 0.4 is genuinely slow — 0.6 still ran too fast to pick apart the sounds.
-    speak(text, { locale, rate: mode === "slow" ? 0.4 : 1, onEnd: () => setPlaying(null) });
+    // speak() first: it ends whatever was playing, which clears that button's state.
+    let ended = false;
+    speak(text, {
+      locale,
+      // 0.4 is genuinely slow — 0.6 still ran too fast to pick apart the sounds.
+      // Normal speed follows Settings → Audio speed.
+      rate: mode === "slow" ? 0.4 : undefined,
+      onEnd: () => {
+        ended = true;
+        setPlaying(null);
+      },
+    });
+    if (!ended) setPlaying(mode);
   };
 
   const button = (mode: Mode) => {

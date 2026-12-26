@@ -8,7 +8,9 @@
  *     can be served again with no network. Pages are network-first (a deploy
  *     shows up immediately when online) and fall back to the last copy seen,
  *     then to /offline.html. Build assets are content-hashed, so they are
- *     cache-first and never go stale.
+ *     cache-first and never go stale. Photographs (Unsplash) are cache-first
+ *     too, in their own small capped cache, so the ones already seen are
+ *     still there offline.
  *
  *  2. Push. Shows the reminder the server sent and, on tap, focuses the app
  *     (or opens it) at the URL the notification carries.
@@ -17,9 +19,13 @@
  * control every route, and it must not be content-hashed or the browser could
  * never find the update. Bump VERSION to drop old caches.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `lingo-pages-${VERSION}`;
 const ASSETS = `lingo-assets-${VERSION}`;
+// Photos are immutable per URL, so their cache outlives VERSION bumps.
+const PHOTOS = "lingo-photos-v1";
+const PHOTO_HOST = "images.unsplash.com";
+const PHOTO_LIMIT = 60;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png"];
 
@@ -39,7 +45,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("lingo-") && key !== PAGES && key !== ASSETS)
+            .filter((key) => key.startsWith("lingo-") && key !== PAGES && key !== ASSETS && key !== PHOTOS)
             .map((key) => caches.delete(key))
         )
       )
@@ -64,6 +70,37 @@ async function cacheFirst(request) {
   return response;
 }
 
+/** Drop the oldest entries (insertion order) once the photo cache is over its cap. */
+async function trimPhotos(cache) {
+  const keys = await cache.keys();
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - PHOTO_LIMIT)).map((key) => cache.delete(key)));
+}
+
+/**
+ * Cache-first for photographs. An <img> request is no-cors, which yields an
+ * opaque response — cacheable, but browsers charge each one megabytes of
+ * padding against the storage quota. So ask with CORS first (the image CDN
+ * allows it) and keep a real response; only if that is refused fall back to
+ * the opaque one, which still works for display.
+ */
+async function photoFirst(request) {
+  const cache = await caches.open(PHOTOS);
+  const hit = await cache.match(request.url);
+  if (hit) return hit;
+
+  let response;
+  try {
+    response = await fetch(request.url, { mode: "cors", credentials: "omit" });
+  } catch {
+    response = await fetch(request);
+  }
+  if (response.ok || response.type === "opaque") {
+    await cache.put(request.url, response.clone());
+    trimPhotos(cache);
+  }
+  return response;
+}
+
 async function networkFirstPage(request) {
   const cache = await caches.open(PAGES);
   try {
@@ -84,7 +121,11 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  // Same-origin only: Supabase and the AI stream must always hit the network.
+  if (url.hostname === PHOTO_HOST) {
+    event.respondWith(photoFirst(request));
+    return;
+  }
+  // Otherwise same-origin only: Supabase and the AI stream must always hit the network.
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 

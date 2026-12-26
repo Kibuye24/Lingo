@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Check, Lock, Search, SearchX, X } from "lucide-react";
 import { useOverlay } from "./useOverlay";
 import { cn } from "@/lib/cn";
+import { contentForLevel, levels } from "@/content/levels";
 import { computeUnitStates } from "@/lib/gating";
 import { useProgress } from "@/lib/hooks";
 import type { LanguageConfig } from "@/lib/types";
@@ -40,7 +41,13 @@ export default function SearchSheet({ open, onClose, language }: Props) {
   }, [visible]);
 
   const states = useMemo(
-    () => computeUnitStates(language.code, language.units, language.lessons, progress),
+    // Gate each level on its own, as Learn does: the first module of a level
+    // is open even when the level below is unfinished.
+    () =>
+      levels.flatMap(({ id }) => {
+        const { units, lessons } = contentForLevel(language, id);
+        return computeUnitStates(language.code, units, lessons, progress);
+      }),
     [language, progress]
   );
 

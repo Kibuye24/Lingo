@@ -2,23 +2,51 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, BookOpen, Flame, Languages, MessageCircle, RotateCcw, type LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  Award,
+  BookOpen,
+  Flame,
+  Languages,
+  Medal,
+  Sparkles,
+  Trophy,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
 import ReminderSettings from "./ReminderSettings";
 import StreakCalendar from "./StreakCalendar";
 import Flag from "./shell/Flag";
 import { displayName } from "./shell/MenuDrawer";
+import { learnedPhraseCount } from "./shell/TopBar";
 import { languages } from "@/content";
 import { signOut, useSession } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { useHydrated, useProgress, useSelectedLanguages } from "@/lib/hooks";
-import { duePhraseIds, streakDays } from "@/lib/progress";
+import { duePhraseIds, streakDays, weekActivity } from "@/lib/progress";
 import type { LanguageConfig } from "@/lib/types";
 
+/** The longest run of consecutive practice days ever recorded. */
+function longestStreak(activeDays: string[]): number {
+  const days = [...new Set(activeDays)].sort().map((iso) => Math.round(Date.parse(iso) / 86_400_000));
+  let best = 0;
+  let run = 0;
+  days.forEach((day, i) => {
+    run = i > 0 && day - days[i - 1] === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+  });
+  return best;
+}
+
+/** A phrase counts as mastered after three passing reviews in a row. */
+const MASTERED_AFTER = 3;
+
 /**
- * Profile — who is learning, how it is going, and the few account controls
- * there are: the practice calendar, the chosen languages, daily reminders for
- * this device, and signing out. Numbers are for the language in the URL,
- * except the streak, which counts any practice.
+ * Profile — who is learning and how it is going: the streak, the numbers, this
+ * week, the practice calendar and each chosen language, then the few account
+ * controls there are (settings, daily reminders for this device, signing out).
+ * Numbers are for the language in the URL, except the streaks, the week and
+ * the calendar, which count any practice.
  */
 export default function ProfileView({ language }: { language: LanguageConfig }) {
   const hydrated = useHydrated();
@@ -33,17 +61,24 @@ export default function ProfileView({ language }: { language: LanguageConfig }) 
     hydrated ? progress.lessonsCompleted.filter((key) => key.startsWith(`${lang}:`)).length : 0;
 
   const streak = hydrated ? streakDays(progress) : 0;
-  const practised = hydrated
-    ? Object.values(progress.phrases).filter((record) => record.lang === code).length
+  const longest = hydrated ? Math.max(longestStreak(progress.activeDays), streak) : 0;
+  const learned = hydrated ? learnedPhraseCount(progress, language) : 0;
+  const mastered = hydrated
+    ? Object.values(progress.phrases).filter((r) => r.lang === code && r.streak >= MASTERED_AFTER).length
     : 0;
+  const tests = hydrated ? progress.testsPassed.filter((key) => key.startsWith(`${code}:`)).length : 0;
+  const week = hydrated ? weekActivity(progress) : [];
+  const weekDone = week.filter((day) => day.done).length;
   const due = hydrated ? duePhraseIds(progress, code).length : 0;
   const mine = hydrated ? languages.filter((l) => selected.includes(l.code)) : [];
 
   const stats: { label: string; value: number; unit?: string; Icon: LucideIcon; tint: string }[] = [
     { label: "Day streak", value: streak, unit: streak === 1 ? "day" : "days", Icon: Flame, tint: "text-peach-600" },
     { label: "Lessons done", value: lessonsDone(code), Icon: BookOpen, tint: "text-brand-500" },
-    { label: "Phrases practised", value: practised, Icon: MessageCircle, tint: "tile-3 tile-fg" },
-    { label: "Due for review", value: due, Icon: RotateCcw, tint: "tile-1 tile-fg" },
+    { label: "Phrases learned", value: learned, Icon: Sparkles, tint: "text-brand-400" },
+    { label: "Longest streak", value: longest, unit: longest === 1 ? "day" : "days", Icon: Trophy, tint: "tile-3 tile-fg" },
+    { label: "Module tests passed", value: tests, Icon: Medal, tint: "tile-1 tile-fg" },
+    { label: "Phrases mastered", value: mastered, Icon: Award, tint: "tile-3 tile-fg" },
   ];
 
   return (
@@ -62,7 +97,7 @@ export default function ProfileView({ language }: { language: LanguageConfig }) 
       </section>
 
       {/* Stats — big numbers, no boxes */}
-      <dl className="mt-12 grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
+      <dl className="mt-12 grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3">
         {stats.map(({ label, value, unit, Icon, tint }) => (
           <div key={label} className="flex flex-col">
             <Icon aria-hidden className={cn("size-5", tint)} strokeWidth={2} />
@@ -86,6 +121,43 @@ export default function ProfileView({ language }: { language: LanguageConfig }) 
           <ArrowRight className="size-4 text-peach-600" />
         </Link>
       )}
+
+      {/* The last seven days */}
+      <section aria-labelledby="profile-week" className="mt-12">
+        <div className="mb-5 flex items-baseline justify-between">
+          <h2 id="profile-week" className="text-[20px] font-bold tracking-[-0.02em]">
+            This week
+          </h2>
+          {hydrated && (
+            <span className="text-[14px] font-medium text-muted">
+              {weekDone} of 7 days
+            </span>
+          )}
+        </div>
+        <ol className="flex min-h-[92px] justify-between rounded-[22px] bg-cream px-4 py-5 sm:px-6">
+          {week.map((day, i) => {
+            const today = i === week.length - 1;
+            const weekday = new Date(`${day.day}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
+            return (
+              <li key={day.day} className="flex flex-col items-center gap-2">
+                <span
+                  className={cn(
+                    "grid size-9 place-items-center rounded-full",
+                    day.done ? "bg-peach-500 text-white" : "bg-white text-locked",
+                    today && !day.done && "ring-1 ring-ink/40"
+                  )}
+                >
+                  <Flame aria-hidden className="size-4" strokeWidth={2.2} />
+                </span>
+                <span className={cn("text-[12px]", today ? "font-bold text-ink" : "text-muted")}>
+                  {weekday}
+                  <span className="sr-only">{day.done ? ": practised" : ": no practice"}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
 
       {/* The month, one dot per practice day */}
       <section aria-labelledby="profile-days" className="mt-12">
@@ -129,7 +201,8 @@ export default function ProfileView({ language }: { language: LanguageConfig }) 
                       />
                     </span>
                     <span className="mt-1.5 block text-[12px] text-muted">
-                      {done} of {total} lessons{active ? " · learning now" : ""}
+                      {done} of {total} lessons · {learnedPhraseCount(progress, other)} phrases
+                      {active ? " · learning now" : ""}
                     </span>
                   </span>
                   <ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
@@ -150,6 +223,21 @@ export default function ProfileView({ language }: { language: LanguageConfig }) 
           </li>
         </ul>
       </section>
+
+      {/* Voice, speed, sounds and haptics live on their own page */}
+      <Link
+        href={`/${code}/settings`}
+        className="press group mt-12 flex items-center gap-4 rounded-[20px] bg-cream px-4 py-4 transition-colors hover:bg-soft"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-600">
+          <Settings className="size-5" strokeWidth={1.8} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-semibold">Settings</span>
+          <span className="block text-[13px] text-muted">Voice, audio speed, sounds and haptics</span>
+        </span>
+        <ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
+      </Link>
 
       {/* Reminders belong to a signed-in learner on this device */}
       {user && <ReminderSettings userId={user.id} title="Reminders" />}

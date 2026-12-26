@@ -7,6 +7,7 @@ import AudioButton from "./AudioButton";
 import { PlayerBar, PlayerFrame, PlayerTop } from "./LessonRunner";
 import SpeakCheck from "./SpeakCheck";
 import { allPhrases } from "@/content";
+import { feedbackComplete, feedbackCorrect, feedbackWrong } from "@/lib/feedback";
 import { useHydrated } from "@/lib/hooks";
 import { duePhraseIds, progressSnapshot, recordAttempt } from "@/lib/progress";
 import type { Attempt } from "@/lib/scoring";
@@ -18,7 +19,8 @@ const PRIMARY =
 /**
  * The review player. Phrases come back just before they'd be forgotten: the
  * learner sees the English, says the phrase from memory, then checks it
- * against the answer. Each scored attempt reschedules the phrase.
+ * against the answer. Each scored attempt reschedules the phrase, with a
+ * sound and a buzz for how it went, and finishing the queue gets a fanfare.
  */
 export default function ReviewSession({ language }: { language: LanguageConfig }) {
   const hydrated = useHydrated();
@@ -138,11 +140,15 @@ export default function ReviewSession({ language }: { language: LanguageConfig }
 
   const onScored = (attempt: Attempt) => {
     recordAttempt(code, phrase.id, lesson.id, attempt.score);
+    // 65 is the pass mark the review schedule uses (see progress.ts).
+    if (attempt.score >= 65) feedbackCorrect();
+    else feedbackWrong();
     setScores((list) => [...list, attempt.score]);
     setRevealed(true);
   };
 
   const advance = () => {
+    if (position + 1 >= queue.length) feedbackComplete();
     setPosition((p) => p + 1);
     setRevealed(false);
   };
