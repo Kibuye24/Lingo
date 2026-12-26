@@ -1,6 +1,15 @@
 import type { LanguageConfig } from "@/lib/types";
-import { lessons, units } from "./lessons";
+import { lessons as coreLessons } from "./lessons";
+import { lessonsA1Part1 } from "./lessons-a1-1";
+import { lessonsA1Part2 } from "./lessons-a1-2";
+import { lessonsA1Part3 } from "./lessons-a1-3";
+import { lessonsA2Part1 } from "./lessons-a2-1";
+import { lessonsA2Part2 } from "./lessons-a2-2";
+import { lessonsA2Part3 } from "./lessons-a2-3";
+import { units } from "./units";
 import { soundDrills } from "./sounds";
+import { vocabSets } from "./vocab";
+import { grammar } from "./grammar";
 import { lexicon } from "./lexicon";
 import { generatedLexicon } from "./lexicon.generated";
 import { mergeLexicon } from "../mergeLexicon";
@@ -16,10 +25,23 @@ export const french: LanguageConfig = {
     "Written long, spoken short. The work is in the nasal vowels, the r, and learning which letters you are supposed to ignore.",
   flag: "🇫🇷",
   units,
-  lessons,
+  lessons: [
+    ...coreLessons,
+    ...lessonsA1Part1,
+    ...lessonsA1Part2,
+    ...lessonsA1Part3,
+    ...lessonsA2Part1,
+    ...lessonsA2Part2,
+    ...lessonsA2Part3,
+  ],
   soundDrills,
-  vocabSets: [],
-  grammar: [],
+  vocabSets,
+  grammar,
+  // The sentence builder and the verb pages conjugate with Dutch rules
+  // (`lib/conjugate.ts`: stem + t, hebben/zijn, zullen) and label the six
+  // persons ik/jij/hij…, so French data cannot be expressed in `SentenceDrill`
+  // or `VerbEntry` without being wrong on screen. French conjugation is taught
+  // through the tables in `grammar.ts` until those types grow a French shape.
   sentenceDrills: [],
   verbs: [],
   lexicon: mergeLexicon(lexicon, generatedLexicon),

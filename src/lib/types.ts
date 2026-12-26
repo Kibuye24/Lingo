@@ -60,6 +60,8 @@ export interface Unit {
   titleEn: string;
   blurb: string;
   level: "A1" | "A2";
+  /** Key of the shared module this unit covers — see `content/spine.ts`. */
+  spine?: string;
 }
 
 /** One hard sound of the target language, for the pronunciation lab. */

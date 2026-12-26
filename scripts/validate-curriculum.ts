@@ -23,16 +23,34 @@ const warnings: Problem[] = [];
 /** Words allowed to appear without a lexicon entry, per language. */
 const ALLOWED_EXTRAS: Record<string, string[]> = {
   nl: ["e"], // the "e" in "e-mail" — a hyphenated abbreviation, not a word
-  fr: [],
+  fr: ["t"], // the euphonic "t" of inversion ("y a-t-il") — a linking sound, not a word
+  es: [],
 };
 
 /** How many new words a single lesson may introduce before it's too dense. */
 const NEW_WORD_BUDGET = 30;
 
+/**
+ * French only: elided clitics are words in their own right. "j'habite" is
+ * `je` + `habite`, "qu'est-ce" is `que` + `est` + `ce`. Splitting them means
+ * the word after the apostrophe is checked against the lexicon like any other,
+ * instead of every clitic+word combination having to be listed as a form. The
+ * clitic keeps its apostrophe ("l'", "j'", "d'") and must itself be a lexicon
+ * form. Words that merely contain an apostrophe ("aujourd'hui", "quelqu'un")
+ * are not matched and stay whole.
+ */
+const FR_ELISION = /^(l|j|d|m|t|s|n|c|qu|jusqu|lorsqu|puisqu)'(.+)$/;
+const FR_CLITIC = /^(l|j|d|m|t|s|n|c|qu|jusqu|lorsqu|puisqu)'$/;
+
+/** Code of the language being checked — set by the run loop, read by `tokens`. */
+let activeLanguage = "";
+
 function normalise(text: string): string {
   return text
     .toLowerCase()
-    .replace(/[.,!?;:«»„""()\[\]…—–]/g, " ")
+    // ¿ ¡ are Spanish's opening question and exclamation marks — punctuation,
+    // glued to the first word of the clause ("¿Cómo estás?").
+    .replace(/[.,!?¿¡;:«»„""()\[\]…—–]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -50,12 +68,18 @@ function tokens(text: string): string[] {
     .split(" ")
     .flatMap((word) => {
       if (!word) return [];
+      if (activeLanguage === "fr") {
+        const elided = FR_ELISION.exec(word);
+        if (elided) return [`${elided[1]}'`, ...elided[2].split("-").filter(Boolean)];
+      }
       // Keep elided French forms whole (j', d', l'), split hyphenated compounds.
       if (/^[a-zà-ÿ]'/.test(word)) return [word];
       return word.split("-").filter(Boolean);
     })
     .filter((word) => /[a-zà-ÿ]/.test(word))
-    .map((word) => word.replace(/^['’]|['’]$/g, ""))
+    .map((word) =>
+      activeLanguage === "fr" && FR_CLITIC.test(word) ? word : word.replace(/^['’]|['’]$/g, "")
+    )
     .filter(Boolean);
 }
 
@@ -371,6 +395,7 @@ function checkLexicon(language: LanguageConfig) {
 // ── Run ─────────────────────────────────────────────────────────────────────
 
 for (const language of languages) {
+  activeLanguage = language.code;
   const index = buildIndex(language.lexicon);
   checkLexicon(language);
   checkStructure(language);

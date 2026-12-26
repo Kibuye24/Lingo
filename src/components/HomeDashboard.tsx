@@ -3,50 +3,59 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Flame, Play, RotateCcw } from "lucide-react";
+import { ChevronRight, Play, RotateCcw } from "lucide-react";
+import Photo from "./Photo";
 import PracticeOutLoud from "./PracticeOutLoud";
-import StreakCalendar from "./StreakCalendar";
 import { displayName } from "./shell/MenuDrawer";
 import { useSession } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { computeUnitStates } from "@/lib/gating";
 import { useHydrated, useProgress } from "@/lib/hooks";
-import { duePhraseIds, streakDays, weekActivity } from "@/lib/progress";
-import { contentForLevel, levels, type Level } from "@/content/levels";
+import { duePhraseIds } from "@/lib/progress";
+import { languageArt } from "@/content/art";
+import { contentForLevel, levels, studyLevelFor, type Level } from "@/content/levels";
+import { usePlacement } from "@/lib/placement";
 import type { LanguageConfig } from "@/lib/types";
 
 /** Time-of-day greeting in the language being learnt. */
 const GREETINGS: Record<string, [string, string, string]> = {
   nl: ["Goedemorgen", "Goedemiddag", "Goedenavond"],
   fr: ["Bonjour", "Bonjour", "Bonsoir"],
+  es: ["Buenos días", "Buenas tardes", "Buenas noches"],
 };
 function greeting(code: string, hour: number): string {
   const part = hour >= 5 && hour < 12 ? 0 : hour < 18 ? 1 : 2;
   return (GREETINGS[code] ?? ["Hello", "Hello", "Hello"])[part];
 }
 
-/** A landmark cut-out that rises out of the Continue card, where we have one. */
-const CUTOUTS: Record<string, { src: string; alt: string }> = {
-  fr: { src: "/images/paris-dome.webp", alt: "" },
-};
+/**
+ * What the Continue card shows until its photograph arrives — and for good if
+ * it never does (offline, first visit): the same mauve the wash is made of.
+ */
+const HERO_TINT = "bg-[radial-gradient(130%_150%_at_0%_100%,#5c4e6a_0%,#7d6b8c_42%,#b9a6cf_78%,#e6daf3_100%)]";
 
 /**
  * Home — the learning dashboard. White background, one column, generous
- * spacing, quiet tints, and a single focal card: where to pick up.
+ * spacing, quiet tints, and a single focal card: where to pick up. Streak and
+ * stats live on Profile; the header carries only two small counters.
  */
 export default function HomeDashboard({ language }: { language: LanguageConfig }) {
   const hydrated = useHydrated();
   const progress = useProgress();
   const { user } = useSession();
   const [another, setAnother] = useState(0);
-  const [calendarOpen, setCalendarOpen] = useState(false);
   // Fixed for the visit, so the phrase doesn't change under the learner at midnight.
   const [day] = useState(() => Math.floor(Date.now() / 86_400_000));
 
   const code = language.code;
-  const level: Level = "A1";
+  // Home follows the level the learner picked, when that level has lessons.
+  const placed = usePlacement(code);
+  const level: Level = useMemo(() => {
+    const ready = levels.map((l) => l.id).filter((id) => contentForLevel(language, id).lessons.length > 0);
+    return studyLevelFor(placed ?? "A1", ready) ?? "A1";
+  }, [language, placed]);
   const base = `/${code}/${levels.find((l) => l.id === level)!.slug}`;
-  const { lessons, units } = useMemo(() => contentForLevel(language, level), [language]);
+  const { lessons, units } = useMemo(() => contentForLevel(language, level), [language, level]);
 
   const states = useMemo(
     () => computeUnitStates(code, units, lessons, progress),
@@ -74,8 +83,6 @@ export default function HomeDashboard({ language }: { language: LanguageConfig }
       ? `${base}/toets/${current.unit.id}`
       : `${base}/pad`;
 
-  const streak = hydrated ? streakDays(progress) : 0;
-  const week = hydrated ? weekActivity(progress) : [];
   const due = hydrated ? duePhraseIds(progress, code).length : 0;
   const name = displayName(user?.email);
 
@@ -107,7 +114,7 @@ export default function HomeDashboard({ language }: { language: LanguageConfig }
       href: `${base}/grammatica`,
       title: "Grammar",
       desc: "Understand how it works",
-      hook: code === "nl" ? "de / het" : code === "fr" ? "tu / vous" : "Aa",
+      hook: code === "nl" ? "de / het" : code === "fr" ? "tu / vous" : code === "es" ? "ser / estar" : "Aa",
       hookCls: "text-[26px]",
       tile: "tile-2",
       show: language.grammar.length > 0,
@@ -141,7 +148,8 @@ export default function HomeDashboard({ language }: { language: LanguageConfig }
     },
   ].filter((tile) => tile.show);
 
-  const cutout = CUTOUTS[code];
+  const art = languageArt(code);
+  const cutout = art.cutout;
   const unitProgress = current && current.lessons.length ? current.lessonsDone / current.lessons.length : 0;
 
   return (
@@ -178,21 +186,40 @@ export default function HomeDashboard({ language }: { language: LanguageConfig }
           <Link
             href={`${base}/pad`}
             className="press relative block aspect-[16/10] overflow-hidden rounded-[var(--radius-card)] shadow-soft sm:aspect-[21/9]"
-            style={{
-              background:
-                "radial-gradient(130% 150% at 0% 100%, #5c4e6a 0%, #7d6b8c 42%, #b9a6cf 78%, #e6daf3 100%)",
-            }}
           >
-            {/* Without a landmark, the language's own name is the texture */}
-            {!cutout && (
-              <span
-                aria-hidden
-                lang={language.locale}
-                className="pointer-events-none absolute -top-3 -right-4 font-display text-[88px] leading-none font-extrabold tracking-[-0.05em] text-white/20 select-none sm:text-[120px]"
-              >
-                {language.name}
-              </span>
-            )}
+            {/* The language's photograph, under a mauve wash that keeps the text legible */}
+            <Photo
+              key={code}
+              id={art.hero}
+              alt={`${language.nameEn} cityscape`}
+              width={1200}
+              priority
+              tint={HERO_TINT}
+              className="absolute inset-0"
+              imgClassName={cn(
+                art.heroPosition,
+                "transition-transform duration-[1.2s] ease-[var(--ease-out-soft)] group-hover:scale-[1.03]"
+              )}
+            >
+              {/* Until the photo is there, the language's own name is the texture */}
+              {!cutout && (
+                <span
+                  aria-hidden
+                  lang={language.locale}
+                  className="pointer-events-none absolute -top-3 -right-4 font-display text-[88px] leading-none font-extrabold tracking-[-0.05em] text-white/20 select-none sm:text-[120px]"
+                >
+                  {language.name}
+                </span>
+              )}
+            </Photo>
+            <div
+              aria-hidden
+              className="absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(130% 150% at 0% 100%, rgb(92 78 106 / 0.86) 0%, rgb(108 92 120 / 0.6) 40%, rgb(120 104 130 / 0) 66%)",
+              }}
+            />
             {cutout && (
               <Image
                 src={cutout.src}
@@ -259,52 +286,11 @@ export default function HomeDashboard({ language }: { language: LanguageConfig }
         </section>
       )}
 
-      {/* Streak — one quiet row that opens into the month */}
-      <section aria-label="Your streak" className="mt-4 rounded-[24px] bg-soft p-4">
-        <button
-          type="button"
-          onClick={() => setCalendarOpen((value) => !value)}
-          aria-expanded={calendarOpen}
-          className="flex w-full items-center gap-3 text-left"
-        >
-          <span
-            className={cn(
-              "grid size-11 shrink-0 place-items-center rounded-full",
-              streak > 0 ? "bg-peach-500 text-white" : "bg-white text-muted"
-            )}
-          >
-            <Flame className="size-5" strokeWidth={2} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-bold">
-              {streak > 0 ? `${streak}-day streak` : "Start your streak today"}
-            </span>
-            <span className="block text-[13px] text-muted">
-              {streak > 0 ? "Keep it going today." : "One phrase counts."}
-            </span>
-          </span>
-          <span className="flex gap-1" aria-hidden>
-            {week.map((day) => (
-              <span
-                key={day.day}
-                className={cn("size-2 rounded-full", day.done ? "bg-peach-500" : "bg-black/10")}
-              />
-            ))}
-          </span>
-          <ChevronDown className={cn("size-4 text-muted transition-transform", calendarOpen && "rotate-180")} />
-        </button>
-        {calendarOpen && (
-          <div className="mt-4 rounded-[18px] bg-white p-4">
-            <StreakCalendar activeDays={progress.activeDays} />
-          </div>
-        )}
-      </section>
-
       {/* Reviews due — only when there is something to do */}
       {due > 0 && (
         <Link
           href={`/${code}/review`}
-          className="press mt-3 flex items-center gap-3 rounded-[24px] bg-peach-100 p-4"
+          className="press mt-4 flex items-center gap-3 rounded-[24px] bg-peach-100 p-4"
         >
           <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-peach-600">
             <RotateCcw className="size-5" strokeWidth={2} />

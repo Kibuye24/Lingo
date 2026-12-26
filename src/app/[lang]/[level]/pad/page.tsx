@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import LessonTrail from "@/components/LessonTrail";
+import LevelSwitcher from "@/components/LevelSwitcher";
 import Flag from "@/components/shell/Flag";
-import { cn } from "@/lib/cn";
 import { getLanguage, languageCodes } from "@/content";
 import { contentForLevel, levelFromSlug, levels } from "@/content/levels";
 
@@ -11,8 +11,9 @@ export function generateStaticParams() {
 }
 
 /**
- * Learn — the whole course at a glance: which language and level, where you
- * are in it, and every module with its lessons and test.
+ * Learn — the whole course at a glance: which language and level (with the
+ * A1–C2 switcher), where you are in it, and every module with its lessons and
+ * test. Any level can be browsed; the page never redirects on its own.
  */
 export default async function TrailPage({ params }: PageProps<"/[lang]/[level]/pad">) {
   const { lang, level: slug } = await params;
@@ -21,41 +22,19 @@ export default async function TrailPage({ params }: PageProps<"/[lang]/[level]/p
   if (!language || !level) notFound();
 
   const { units, lessons } = contentForLevel(language, level);
-  const fallback = levels.find((l) => contentForLevel(language, l.id).lessons.length > 0);
+  const ready = levels.map((l) => l.id).filter((id) => contentForLevel(language, id).lessons.length > 0);
+  const fallback = levels.find((l) => ready.includes(l.id));
 
   return (
     <div>
       {/* Language + level */}
-      <div className="mt-10 flex flex-wrap items-center gap-2">
+      <div className="mt-10 flex">
         <span className="inline-flex h-11 items-center gap-2.5 rounded-full bg-soft pr-4 pl-1.5 text-[15px] font-semibold">
           <Flag code={language.code} className="size-8" />
           {language.nameEn} <span className="font-normal text-muted">· {level}</span>
         </span>
-        <nav aria-label="Level" className="ml-auto flex gap-2">
-          {levels.map((l) => {
-            const on = l.id === level;
-            const ready = contentForLevel(language, l.id).lessons.length > 0;
-            return (
-              <Link
-                key={l.id}
-                href={`/${language.code}/${l.slug}/pad`}
-                aria-current={on ? "page" : undefined}
-                aria-label={`${l.title}${ready ? "" : ", coming soon"}`}
-                className={cn(
-                  "press grid h-11 min-w-11 place-items-center rounded-full px-4 text-[14px] font-semibold transition-colors",
-                  on
-                    ? "bg-ink text-white"
-                    : ready
-                      ? "bg-soft text-ink hover:bg-soft-hover"
-                      : "bg-soft/60 text-muted hover:text-ink"
-                )}
-              >
-                {l.id}
-              </Link>
-            );
-          })}
-        </nav>
       </div>
+      <LevelSwitcher lang={language.code} section="pad" current={level} ready={ready} className="mt-4" />
 
       {lessons.length ? (
         <LessonTrail language={language} level={slug} units={units} lessons={lessons} />

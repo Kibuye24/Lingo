@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Home, Mic } from "lucide-react";
 import { getLanguage } from "@/content";
-import { levels } from "@/content/levels";
+import { contentForLevel, levels, studyLevelFor } from "@/content/levels";
+import { usePlacement } from "@/lib/placement";
 import { cn } from "@/lib/cn";
 import { isImmersive } from "./routes";
 
@@ -18,7 +19,12 @@ export default function FloatingNav() {
   const pathname = usePathname() ?? "/";
   const [, code = ""] = pathname.split("/");
   const language = getLanguage(code);
+  const placed = usePlacement(code);
   if (!language || isImmersive(pathname)) return null;
+
+  // Learn opens at the learner's own level when that level has lessons.
+  const ready = levels.map((l) => l.id).filter((id) => contentForLevel(language, id).lessons.length > 0);
+  const learnLevel = studyLevelFor(placed ?? "A1", ready) ?? levels[0].id;
 
   const speak = `/${code}/gesprek`;
   const home = `/${code}`;
@@ -26,7 +32,7 @@ export default function FloatingNav() {
     { href: home, label: "Home", Icon: Home, active: pathname === home },
     { href: speak, label: "Speak", Icon: Mic, active: pathname.startsWith(speak) },
     {
-      href: `/${code}/${levels[0].slug}/pad`,
+      href: `/${code}/${learnLevel.toLowerCase()}/pad`,
       label: "Learn",
       Icon: BookOpen,
       active: pathname !== home && !pathname.startsWith(speak),

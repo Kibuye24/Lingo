@@ -1,17 +1,17 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, type LucideIcon } from "lucide-react";
+import { iconTint } from "@/content/art";
 
 /**
- * A list row for the study indexes: a tinted square carrying a glyph, a title
- * in the display face, a muted sub-line, and a small arrow.
+ * A list row for the study indexes: a tinted disc carrying a line icon, a
+ * title in the display face, a muted sub-line, and a small arrow.
  *
- * The tinted square is the point — it turns a list of near-identical rows into
- * something scannable. Callers pass a tile index; the tile classes
- * (globals.css) supply six quiet background/foreground pairs it cycles through.
+ * The disc is the point — it turns a list of near-identical rows into
+ * something scannable. Callers pass the row index and the disc alternates the
+ * three quiet tints; without an icon it shows the row's number instead.
  */
 export default function TileCard({
   href,
-  emoji,
   Icon,
   title,
   subtitle,
@@ -20,18 +20,15 @@ export default function TileCard({
   titleLang,
 }: {
   href: string;
-  emoji?: string;
-  Icon?: (props: { className?: string }) => React.ReactElement;
+  Icon?: LucideIcon;
   title: string;
   subtitle?: string;
   meta?: string;
-  /** 0-based; wraps around the six tints. */
+  /** 0-based row index; wraps around the tints. */
   tint: number;
   /** BCP-47 tag when the title is in the language being learned. */
   titleLang?: string;
 }) {
-  const tile = `tile-${(tint % 6) + 1}`;
-
   return (
     <Link
       href={href}
@@ -39,9 +36,9 @@ export default function TileCard({
     >
       <span
         aria-hidden
-        className={`${tile} tile-bg tile-fg grid size-12 shrink-0 place-items-center rounded-[14px] font-display text-[20px] leading-none font-extrabold`}
+        className={`${iconTint(tint)} grid size-11 shrink-0 place-items-center rounded-full font-display text-[15px] leading-none font-bold tabular-nums`}
       >
-        {Icon ? <Icon className="size-[22px]" /> : emoji}
+        {Icon ? <Icon className="size-5" strokeWidth={1.8} /> : tint + 1}
       </span>
       <span className="min-w-0 flex-1">
         <span

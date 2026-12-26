@@ -92,7 +92,9 @@ export default function VocabSetView({
                 <span className="mt-2 block text-[12px] text-muted">
                   plural{" "}
                   <span lang={locale} className="font-semibold text-ink-soft">
-                    de {entry.plural}
+                    {/* One plural article in Dutch and French; Spanish has two, so none is shown. */}
+                    {locale.startsWith("nl") ? "de " : locale.startsWith("fr") ? "les " : ""}
+                    {entry.plural}
                   </span>
                 </span>
               )}

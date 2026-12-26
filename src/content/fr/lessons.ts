@@ -1,16 +1,12 @@
-import type { Lesson, Unit } from "@/lib/types";
+import type { Lesson } from "@/lib/types";
 
-export const units: Unit[] = [
-  {
-    id: "contact",
-    title: "Premiers contacts",
-    titleEn: "First contact",
-    blurb:
-      "The phrases you need in the first thirty seconds of any conversation — and the ones that keep it alive when you get lost.",
-    level: "A1",
-  },
-];
+export { units } from "./units";
 
+/**
+ * The two original lessons. Their ids (and their phrases' ids) are what saved
+ * progress is keyed on, so they stay exactly as they are; the rest of the
+ * course lives in `lessons-a1-*.ts` and `lessons-a2-*.ts`.
+ */
 export const lessons: Lesson[] = [
   {
     id: "salutations",

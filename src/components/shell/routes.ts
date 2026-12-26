@@ -16,13 +16,14 @@ const SUB_LABELS: Record<string, string> = {
   bouwen: "Build sentences",
   klanken: "Pronunciation",
   profiel: "Profile",
+  settings: "Settings",
 };
 
 export function chromeFor(pathname: string): Chrome {
   const parts = pathname.split("/").filter(Boolean);
   const [first, second, third] = parts;
 
-  if (!first || first === "login" || first === "welcome") return { kind: "immersive" };
+  if (!first || first === "login" || first === "welcome" || first === "start") return { kind: "immersive" };
   if (second === "les" || second === "review" || third === "toets") return { kind: "immersive" };
   if (parts.length === 1 || second === "gesprek" || (third === "pad" && parts.length === 3)) {
     return { kind: "top" };

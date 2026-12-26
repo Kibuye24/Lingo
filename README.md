@@ -31,17 +31,34 @@ generate from.
 
 ## How the speech works
 
-Both directions run on the browser's built-in **Web Speech API**, driven by each
-language's BCP-47 locale (`nl-NL`, `fr-FR`):
+Each direction has two paths — a hosted one that sounds and hears better, and a
+built-in one that needs no key — and [`src/lib/speech.ts`](src/lib/speech.ts)
+picks between them at run time:
 
-- **Hearing it** — `speechSynthesis` picks a voice matching the locale. Every
-  phrase has a normal-speed and a half-speed button.
-- **Being heard** — `SpeechRecognition` transcribes what you said, and
-  [`src/lib/scoring.ts`](src/lib/scoring.ts) aligns it against the target with
-  edit distance. Words come back green (landed), amber (close), or red (missed).
+- **Hearing it** — with `GEMINI_API_KEY` set, phrases and tutor replies are read
+  by a neural voice ([`/api/tts`](src/app/api/tts/route.ts), Gemini
+  text-to-speech). The learner picks one of four characters in **Settings**
+  (Amara, Leo, Zuri, Theo — [`src/lib/voices.ts`](src/lib/voices.ts)). Every clip
+  is kept in the browser's Cache Storage after its first play, so repeats are
+  instant, free and work offline. Without a key — or whenever the call fails —
+  the browser's own `speechSynthesis` reads instead, using the best device voice
+  that matches the character (robotic and novelty voices are skipped). Every
+  phrase has a normal-speed and a slow button; the default pace follows
+  Settings → Audio speed.
+- **Being heard** — the browser's `SpeechRecognition` where it works (Chrome,
+  Edge, Safari tabs). Where it is missing or refuses — Firefox, the installed
+  app on iPhone, some Android browsers — the same mic button records with
+  `MediaRecorder`, stops when you go quiet, and sends the clip to
+  [`/api/transcribe`](src/app/api/transcribe/route.ts) (Gemini, same key). Either
+  way [`src/lib/scoring.ts`](src/lib/scoring.ts) aligns the transcript against
+  the target with edit distance. Words come back green (landed), amber (close),
+  or red (missed).
 
-This is deliberate. It's part of the browser, not a hosted service — so there's
-no API key, no quota, and nothing that stops working after a free tier runs out.
+So nothing *requires* a key: in Chrome or Edge the whole app speaks and listens
+with what the browser ships. The key buys natural voices everywhere and a
+working microphone in browsers that have no recogniser of their own. A mic
+session always ends — on a result, an error with a plain-English reason, or a
+watchdog if the browser goes silent — so the button can't get stuck listening.
 
 What it measures is **intelligibility**: did a listener tuned to that language
 hear the right words? That's not the same as a phonetic score — true
@@ -50,9 +67,9 @@ feature on Azure Speech and similar. Intelligibility is what decides whether a
 conversation succeeds, so it's the right proxy, but it's worth knowing the
 difference.
 
-**Browser support:** recognition needs Chrome or Edge. Safari and Firefox will
-play audio and run everything else fine; the speak-and-check button reports that
-it isn't available rather than failing silently.
+**Browser support:** without a key, speaking practice needs Chrome, Edge or
+Safari; Firefox plays audio and runs everything else. With a key, any browser
+that can record the microphone works.
 
 ## Running it
 
