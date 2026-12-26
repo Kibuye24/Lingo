@@ -23,9 +23,68 @@ function languageName(locale: string): string | undefined {
   }
 }
 
-/** Lets the client ask once whether neural voices are switched on. */
-export function GET() {
-  return Response.json({ available: !!geminiKey() }, { headers: { "Cache-Control": "no-store" } });
+/**
+ * Models to try, in order. Google renames its speech previews often, so a
+ * request falls through to the next one when a model is missing or refuses.
+ */
+function models(): string[] {
+  const list = [process.env.GEMINI_TTS_MODEL, "gemini-3.1-flash-tts-preview", DEFAULT_MODEL, "gemini-2.5-pro-preview-tts"];
+  return [...new Set(list.filter((id): id is string => !!id))];
+}
+
+/** The model that last worked, tried first so later requests don't pay for the search. */
+let workingModel: string | null = null;
+
+function describe(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/key=[^&\s"]+/gi, "key=…").slice(0, 300);
+}
+
+async function synthesise(apiKey: string, text: string, voice: string, language: string | undefined, signal?: AbortSignal) {
+  const google = createGoogleGenerativeAI({ apiKey });
+  const order = workingModel ? [workingModel, ...models().filter((id) => id !== workingModel)] : models();
+  const failures: { model: string; error: string }[] = [];
+  for (const model of order) {
+    try {
+      const { audio } = await generateSpeech({
+        model: google.speech(model),
+        text,
+        voice,
+        // Gemini detects the language from the text; a one-word phrase needs telling.
+        instructions: language ? `Say in ${language}, clearly and naturally` : undefined,
+        // The provider wraps Gemini's raw 24 kHz PCM in a WAV header for this format.
+        outputFormat: "wav",
+        maxRetries: 0,
+        abortSignal: signal,
+      });
+      workingModel = model;
+      return { audio, model, failures };
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      failures.push({ model, error: describe(error) });
+    }
+  }
+  workingModel = null;
+  return { audio: null, model: null, failures };
+}
+
+/**
+ * Lets the client ask once whether neural voices are switched on.
+ * `GET /api/tts?check=1` goes further and makes one real request, reporting
+ * which model answered or why each one failed — for diagnosing a deployment.
+ */
+export async function GET(req: Request) {
+  const apiKey = geminiKey();
+  const headers = { "Cache-Control": "no-store" };
+  if (!new URL(req.url).searchParams.has("check")) {
+    return Response.json({ available: !!apiKey }, { headers });
+  }
+  if (!apiKey) return Response.json({ available: false, reason: "GEMINI_API_KEY is not set on the server." }, { headers });
+  const result = await synthesise(apiKey, "Hello", VOICES[0].neural, "English");
+  return Response.json(
+    { available: true, working: !!result.audio, model: result.model, failures: result.failures },
+    { headers }
+  );
 }
 
 /**
@@ -64,19 +123,11 @@ export async function POST(req: Request) {
   const language = languageName(locale);
 
   try {
-    const google = createGoogleGenerativeAI({ apiKey });
-    const { audio } = await generateSpeech({
-      model: google.speech(process.env.GEMINI_TTS_MODEL || DEFAULT_MODEL),
-      text,
-      voice: character.neural,
-      // Gemini detects the language from the text; a one-word phrase needs telling.
-      instructions: language ? `Say in ${language}, clearly and naturally` : undefined,
-      // The provider wraps Gemini's raw 24 kHz PCM in a WAV header for this format.
-      outputFormat: "wav",
-      maxRetries: 1,
-      abortSignal: req.signal,
-    });
-
+    const { audio, failures } = await synthesise(apiKey, text, character.neural, language, req.signal);
+    if (!audio) {
+      console.error("[tts] every model failed", failures);
+      return Response.json({ error: "The voice service didn’t answer.", failures }, { status: 502 });
+    }
     return new Response(new Blob([audio.uint8Array as Uint8Array<ArrayBuffer>], { type: audio.mediaType || "audio/wav" }), {
       headers: { "Cache-Control": "private, max-age=31536000, immutable" },
     });
