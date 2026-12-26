@@ -3,15 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronRight, Play, RotateCcw } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
 import Photo from "./Photo";
 import PracticeOutLoud from "./PracticeOutLoud";
-import { displayName } from "./shell/MenuDrawer";
-import { useSession } from "@/lib/auth";
+import { useDisplayName } from "./shell/MenuDrawer";
 import { cn } from "@/lib/cn";
 import { computeUnitStates } from "@/lib/gating";
 import { useHydrated, useProgress } from "@/lib/hooks";
-import { duePhraseIds } from "@/lib/progress";
 import { languageArt } from "@/content/art";
 import { contentForLevel, levels, studyLevelFor, type Level } from "@/content/levels";
 import { usePlacement } from "@/lib/placement";
@@ -36,13 +34,15 @@ const HERO_TINT = "bg-[radial-gradient(130%_150%_at_0%_100%,#5c4e6a_0%,#7d6b8c_4
 
 /**
  * Home — the learning dashboard. White background, one column, generous
- * spacing, quiet tints, and a single focal card: where to pick up. Streak and
- * stats live on Profile; the header carries only two small counters.
+ * spacing, quiet tints, and a single focal card: where to pick up. Streak,
+ * stats and reviews live on Profile; the header carries only two small counters.
+ *
+ * Rhythm: sections sit 64px apart (`mt-16`) and every heading 20px above its
+ * content (`mb-5`); the Continue card hangs 24px under the headline.
  */
 export default function HomeDashboard({ language }: { language: LanguageConfig }) {
   const hydrated = useHydrated();
   const progress = useProgress();
-  const { user } = useSession();
   const [another, setAnother] = useState(0);
   // Fixed for the visit, so the phrase doesn't change under the learner at midnight.
   const [day] = useState(() => Math.floor(Date.now() / 86_400_000));
@@ -83,8 +83,7 @@ export default function HomeDashboard({ language }: { language: LanguageConfig }
       ? `${base}/toets/${current.unit.id}`
       : `${base}/pad`;
 
-  const due = hydrated ? duePhraseIds(progress, code).length : 0;
-  const name = displayName(user?.email);
+  const name = useDisplayName();
 
   // Phrase of the day: drawn from what's been studied once there is something,
   // otherwise from the very first lesson. "Another" steps through the pool.
@@ -286,25 +285,6 @@ export default function HomeDashboard({ language }: { language: LanguageConfig }
         </section>
       )}
 
-      {/* Reviews due — only when there is something to do */}
-      {due > 0 && (
-        <Link
-          href={`/${code}/review`}
-          className="press mt-4 flex items-center gap-3 rounded-[24px] bg-peach-100 p-4"
-        >
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-peach-600">
-            <RotateCcw className="size-5" strokeWidth={2} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-bold">
-              {due} phrase{due === 1 ? "" : "s"} to review
-            </span>
-            <span className="block text-[13px] text-ink-soft">Say them once more before they fade.</span>
-          </span>
-          <ChevronRight className="size-4 text-peach-600" />
-        </Link>
-      )}
-
       {/* Practice out loud */}
       {hydrated && daily && (
         <section aria-labelledby="home-practice" className="mt-16">
@@ -359,7 +339,8 @@ export default function HomeDashboard({ language }: { language: LanguageConfig }
           <Heading id="home-next" link={{ href: `${base}/pad`, label: "View all" }}>
             Up next
           </Heading>
-          <ol>
+          {/* Rows pad themselves by 16px; the pull keeps the heading 20px above the first one */}
+          <ol className="-mt-4">
             {upNext.slice(0, 4).map((lesson, i) => (
               <li key={lesson.id}>
                 <Link href={`/${code}/les/${lesson.id}`} className="group flex items-center gap-5 py-4">

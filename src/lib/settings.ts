@@ -22,6 +22,10 @@ export interface Settings {
   soundEffects: boolean;
   /** Vibrate on right/wrong answers, where the device supports it. */
   haptics: boolean;
+  /** Minutes of practice the learner is aiming for each day. */
+  dailyGoal: 5 | 10 | 15 | 20;
+  /** What the learner likes to be called; falls back to the sign-in email's name when unset. */
+  name?: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -30,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoplay: true,
   soundEffects: true,
   haptics: true,
+  dailyGoal: 10,
 };
 
 const KEY = "lingo.settings.v1";

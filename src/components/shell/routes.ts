@@ -17,6 +17,7 @@ const SUB_LABELS: Record<string, string> = {
   klanken: "Pronunciation",
   profiel: "Profile",
   settings: "Settings",
+  help: "Help & support",
 };
 
 export function chromeFor(pathname: string): Chrome {

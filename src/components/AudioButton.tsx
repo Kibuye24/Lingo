@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Turtle, Volume2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { loadVoices, speak, speechSupported } from "@/lib/speech";
+import { loadVoices, prefetchSpeech, speak, speechSupported } from "@/lib/speech";
 
 interface Props {
   text: string;
@@ -34,11 +34,16 @@ export default function AudioButton({ text, locale, withSlow, size = "md", label
 
   useEffect(() => {
     let alive = true;
-    loadVoices().then(() => alive && setReady(speechSupported()));
+    loadVoices().then(() => {
+      if (!alive) return;
+      setReady(speechSupported());
+      // Have the neural clip waiting, so the first tap plays it at once.
+      prefetchSpeech(text, locale);
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [text, locale]);
 
   const play = (mode: Mode) => {
     // speak() first: it ends whatever was playing, which clears that button's state.

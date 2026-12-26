@@ -22,9 +22,19 @@ import { cn } from "@/lib/cn";
  *
  * Draws its own settings card (rows split by hairlines). Pass `title` to get a
  * section heading above it; nothing at all renders when push isn't configured
- * for this build, heading included.
+ * for this build, heading included. With `rows`, only the rows are returned,
+ * for a card the caller draws (Settings) — there every state gets a row, so
+ * the card is never empty.
  */
-export default function ReminderSettings({ userId, title }: { userId: string; title?: string }) {
+export default function ReminderSettings({
+  userId,
+  title,
+  rows: rowsOnly,
+}: {
+  userId: string;
+  title?: string;
+  rows?: boolean;
+}) {
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [hour, setHour] = useState(DEFAULT_REMINDER_HOUR);
@@ -51,9 +61,12 @@ export default function ReminderSettings({ userId, title }: { userId: string; ti
     };
   }, [userId]);
 
-  if (support === null || support === "unconfigured") return null;
+  if (support === null) return rowsOnly ? <ReminderNote>Checking this device…</ReminderNote> : null;
+  if (support === "unconfigured") {
+    return rowsOnly ? <ReminderNote>Reminders aren’t switched on for this version of Lingo.</ReminderNote> : null;
+  }
 
-  const frame = (rows: ReactNode) => (
+  const frame = (rows: ReactNode) => rowsOnly ? rows : (
     <section aria-labelledby={title ? "reminders-heading" : undefined} className={title ? "mt-12" : undefined}>
       {title && (
         <h2 id="reminders-heading" className="mb-5 text-[20px] font-bold tracking-[-0.02em]">
@@ -66,14 +79,11 @@ export default function ReminderSettings({ userId, title }: { userId: string; ti
 
   if (support !== "supported") {
     return frame(
-      <div className="px-5 py-4">
-        <p className="text-[16px] font-semibold">Daily reminder</p>
-        <p className="mt-0.5 text-[13px] leading-snug text-muted">
-          {support === "needs-install"
-            ? "On iPhone and iPad, add Lingo to your Home Screen (Share → Add to Home Screen), then open it from there to turn reminders on."
-            : "This browser doesn't support notifications."}
-        </p>
-      </div>
+      <ReminderNote>
+        {support === "needs-install"
+          ? "On iPhone and iPad, add Lingo to your Home Screen (Share → Add to Home Screen), then open it from there to turn reminders on."
+          : "This browser doesn’t support notifications."}
+      </ReminderNote>
     );
   }
 
@@ -112,7 +122,9 @@ export default function ReminderSettings({ userId, title }: { userId: string; ti
           <p id="reminder-label" className="text-[16px] font-semibold">
             Daily reminder
           </p>
-          <p className="mt-0.5 text-[13px] leading-snug text-muted">Only on days you haven&apos;t practised.</p>
+          <p className="mt-0.5 text-[13px] leading-snug text-muted">
+            A gentle nudge to practise out loud — only on days you haven’t yet.
+          </p>
         </div>
         <button
           type="button"
@@ -180,5 +192,15 @@ export default function ReminderSettings({ userId, title }: { userId: string; ti
         </p>
       )}
     </>
+  );
+}
+
+/** The reminder row when it can't be switched on here, with the reason in place of a switch. */
+export function ReminderNote({ children }: { children: ReactNode }) {
+  return (
+    <div className="px-5 py-4">
+      <p className="text-[16px] font-semibold">Daily reminder</p>
+      <p className="mt-0.5 text-[13px] leading-snug text-muted">{children}</p>
+    </div>
   );
 }

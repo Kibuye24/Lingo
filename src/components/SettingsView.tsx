@@ -1,11 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Lightbulb, Play, Sparkles } from "lucide-react";
+import BottomSheet from "./BottomSheet";
+import ReminderSettings, { ReminderNote } from "./ReminderSettings";
 import { StudyHeading, StudyTitle } from "./StudyBlocks";
+import Flag from "./shell/Flag";
+import { APP_VERSION, useDisplayName, useStudyLevel } from "./shell/MenuDrawer";
+import { languages } from "@/content";
+import { signOut, useSession } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { feedbackCorrect } from "@/lib/feedback";
+import { useHydrated, useSelectedLanguages } from "@/lib/hooks";
+import { resetProgress } from "@/lib/progress";
 import { updateSettings, useSettings, type Settings, type VoiceId } from "@/lib/settings";
 import { deviceVoiceFor, loadVoices, neuralVoicesAvailable, speak, stopSpeaking, voicesFor } from "@/lib/speech";
 import type { LanguageConfig } from "@/lib/types";
@@ -21,24 +30,48 @@ const INTRO: Record<string, (name: string) => string> = {
   sw: (n) => `Jambo! Jina langu ni ${n}.`,
 };
 
+const GOALS: { value: Settings["dailyGoal"]; label: string }[] = ([5, 10, 15, 20] as const).map((value) => ({
+  value,
+  label: `${value} min`,
+}));
+
 const SPEEDS: { value: Settings["audioSpeed"]; label: string }[] = [
   { value: "slower", label: "Slower" },
   { value: "normal", label: "Normal" },
   { value: "faster", label: "Faster" },
 ];
 
+/** Row that leads somewhere: the whole row is the target, with a chevron. */
+const ROW_LINK = "flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-soft";
+
 /**
- * Settings — how Lingo sounds and feels on this device: who reads phrases
- * aloud, how fast, whether new phrases play by themselves, and the sounds and
- * vibration that answer a right or wrong tap. Stored per device, apart from
- * learning progress.
+ * Settings — how Lingo fits the learner on this device: the daily goal and
+ * language, who reads phrases aloud and how (with the sounds and vibration
+ * that answer a tap), the daily reminder, the account, and help. Preferences
+ * are stored per device, apart from learning progress; the reminder is a real
+ * push subscription for the signed-in account.
  */
 export default function SettingsView({ language }: { language: LanguageConfig }) {
   const settings = useSettings();
+  const hydrated = useHydrated();
+  const router = useRouter();
+  const { user, configured, ready } = useSession();
+  const selected = useSelectedLanguages();
+  const name = useDisplayName();
+  const level = useStudyLevel(language);
+  const [sheet, setSheet] = useState<"language" | "name" | "reset" | null>(null);
+  const [draftName, setDraftName] = useState("");
   /** null until the server has said whether neural voices are switched on. */
   const [neural, setNeural] = useState<boolean | null>(null);
   /** Device voices load asynchronously; false until they have. */
   const [voicesLoaded, setVoicesLoaded] = useState(false);
+
+  const mine = hydrated ? languages.filter((l) => selected.includes(l.code)) : [];
+  const close = () => setSheet(null);
+  const saveName = () => {
+    updateSettings({ name: draftName.trim() || undefined });
+    close();
+  };
 
   useEffect(() => {
     let alive = true;
@@ -57,10 +90,30 @@ export default function SettingsView({ language }: { language: LanguageConfig })
     <div className="pb-6">
       <StudyTitle context="Lingo" title="Settings" blurb="Make Lingo fit the way you learn." />
 
+      <Group id="settings-learning" title="Learning">
+        <Row title="Daily goal" hint="How long you’d like to practise each day." stacked>
+          <Segmented
+            label="Daily goal"
+            value={settings.dailyGoal}
+            options={GOALS}
+            onChange={(dailyGoal) => updateSettings({ dailyGoal })}
+          />
+        </Row>
+        {mine.length > 1 ? (
+          <button type="button" onClick={() => setSheet("language")} className={ROW_LINK}>
+            <LanguageRow language={language} level={level} />
+          </button>
+        ) : (
+          <Link href="/welcome" className={ROW_LINK}>
+            <LanguageRow language={language} level={level} />
+          </Link>
+        )}
+      </Group>
+
       <Group id="settings-audio" title="Audio">
         <Row
           title="Voice"
-          hint={canPreview ? "Who reads phrases and tutor replies out loud. Tap one to hear them." : "Who reads phrases and tutor replies out loud."}
+          hint={canPreview ? "Who reads phrases out loud. Tap one to hear them." : "Who reads phrases out loud."}
           stacked
         >
           <VoicePicker
@@ -101,9 +154,6 @@ export default function SettingsView({ language }: { language: LanguageConfig })
             onChange={(audioSpeed) => updateSettings({ audioSpeed })}
           />
         </Row>
-      </Group>
-
-      <Group id="settings-feedback" title="Sounds & feedback">
         <Row title="Sound effects" hint="A chime for a right answer, a buzz for a wrong one.">
           <Toggle
             label="Sound effects"
@@ -129,21 +179,210 @@ export default function SettingsView({ language }: { language: LanguageConfig })
         </Row>
       </Group>
 
+      {/* A real push subscription: it needs an account and this device's permission */}
       <Group id="settings-reminders" title="Reminders">
-        <Link
-          href={`/${language.code}/profiel`}
-          className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-soft"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-semibold">Daily reminder</span>
-            <span className="mt-0.5 block text-[13px] leading-snug text-muted">
-              Set on your profile, next to your streak.
+        {user ? (
+          <ReminderSettings userId={user.id} rows />
+        ) : !ready ? (
+          <ReminderNote>Checking this device…</ReminderNote>
+        ) : configured ? (
+          <Link href="/login" className={ROW_LINK}>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold">Daily reminder</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-muted">
+                Sign in to get a gentle nudge on days you haven’t practised.
+              </span>
             </span>
-          </span>
+            <ChevronRight className="size-4 shrink-0 text-muted" />
+          </Link>
+        ) : (
+          <ReminderNote>Reminders need an account, and this version of Lingo runs without sign-in.</ReminderNote>
+        )}
+      </Group>
+
+      <Group id="settings-account" title="Account">
+        <button
+          type="button"
+          onClick={() => {
+            setDraftName(name);
+            setSheet("name");
+          }}
+          className={ROW_LINK}
+        >
+          <span className="flex-1 text-[16px] font-semibold">Name</span>
+          <span className="max-w-[50%] truncate text-[14px] text-muted">{(hydrated && name) || "Not set"}</span>
+          <ChevronRight className="size-4 shrink-0 text-muted" />
+        </button>
+        {/* Only without an account: signed-in progress also lives in the cloud, where a local wipe would be undone */}
+        {ready && !user && (
+          <button type="button" onClick={() => setSheet("reset")} className={ROW_LINK}>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold">Reset progress</span>
+              <span className="mt-0.5 block text-[13px] text-muted">Start over on this device.</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted" />
+          </button>
+        )}
+        {user ? (
+          <div className="px-5 py-4">
+            {user.email && <p className="mb-2 truncate text-[13px] text-muted">Signed in as {user.email}</p>}
+            <button
+              type="button"
+              onClick={async () => {
+                await signOut();
+                router.replace("/login");
+              }}
+              className="text-[16px] font-semibold text-bad"
+            >
+              Sign out
+            </button>
+          </div>
+        ) : (
+          configured &&
+          ready && (
+            <Link href="/login" className={ROW_LINK}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-semibold">Sign in</span>
+                <span className="mt-0.5 block text-[13px] text-muted">Keep your progress on every device.</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted" />
+            </Link>
+          )
+        )}
+      </Group>
+
+      <Group id="settings-about" title="About">
+        <Link href={`/${language.code}/help`} className={ROW_LINK}>
+          <span className="flex-1 text-[16px] font-semibold">Help &amp; support</span>
           <ChevronRight className="size-4 shrink-0 text-muted" />
         </Link>
+        <div className="flex items-center justify-between px-5 py-4">
+          <span className="text-[16px] font-semibold">Version</span>
+          <span className="text-[14px] text-muted">{APP_VERSION}</span>
+        </div>
       </Group>
+
+      <BottomSheet
+        open={sheet === "language"}
+        onClose={close}
+        title="Learning language"
+        description="Switch to another language you’re learning, or change the list."
+      >
+        <ul className="space-y-2">
+          {mine.map((other) => {
+            const on = other.code === language.code;
+            return (
+              <li key={other.code}>
+                <Link
+                  href={`/${other.code}/settings`}
+                  replace
+                  onClick={close}
+                  aria-current={on ? "true" : undefined}
+                  className={cn(
+                    "press flex items-center gap-3 rounded-[18px] px-4 py-3.5 transition-colors",
+                    on ? "bg-brand-50 ring-1 ring-brand-100" : "bg-soft hover:bg-soft-hover"
+                  )}
+                >
+                  <Flag code={other.code} className="size-8" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[16px] font-bold">{other.nameEn}</span>
+                    <span lang={other.locale} className="block text-[13px] text-muted">
+                      {other.name}
+                    </span>
+                  </span>
+                  {on && (
+                    <span aria-hidden className="grid size-5 place-items-center rounded-full bg-brand-500 text-white">
+                      <Check className="size-3" strokeWidth={3} />
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <Link
+          href="/welcome"
+          className="press mt-4 grid h-14 w-full place-items-center rounded-full bg-ink text-[16px] font-bold text-white hover:bg-ink-soft"
+        >
+          Change languages or level
+        </Link>
+      </BottomSheet>
+
+      <BottomSheet
+        open={sheet === "name"}
+        onClose={close}
+        title="Your name"
+        description="What Lingo calls you on Home and your profile. Saved on this device."
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveName();
+          }}
+          className="space-y-2.5"
+        >
+          <input
+            type="text"
+            value={draftName}
+            onChange={(event) => setDraftName(event.target.value)}
+            maxLength={40}
+            autoFocus
+            autoComplete="given-name"
+            aria-label="Your name"
+            placeholder="Your name"
+            className="h-14 w-full rounded-[18px] bg-soft px-5 text-[16px] font-semibold outline-none placeholder:font-normal placeholder:text-muted focus:ring-2 focus:ring-brand-200"
+          />
+          <button type="submit" className="press h-14 w-full rounded-full bg-ink text-[16px] font-bold text-white hover:bg-ink-soft">
+            Save
+          </button>
+        </form>
+      </BottomSheet>
+
+      <BottomSheet
+        open={sheet === "reset"}
+        onClose={close}
+        title="Reset all progress?"
+        description="This clears your lessons, module tests, streak and practised phrases on this device, in every language. Your languages and settings stay as they are."
+      >
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              resetProgress();
+              close();
+              router.push(`/${language.code}`);
+            }}
+            className="press h-14 w-full rounded-full bg-bad text-[16px] font-bold text-white"
+          >
+            Reset progress
+          </button>
+          <button
+            type="button"
+            onClick={close}
+            className="press h-14 w-full rounded-full bg-soft text-[16px] font-semibold text-ink hover:bg-soft-hover"
+          >
+            Cancel
+          </button>
+        </div>
+      </BottomSheet>
     </div>
+  );
+}
+
+/** The Learning language row's contents: what it is for, then flag, name and level. */
+function LanguageRow({ language, level }: { language: LanguageConfig; level: string }) {
+  return (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-semibold">Learning language</span>
+        <span className="mt-0.5 block text-[13px] text-muted">Used on Home, Learn and Speak.</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2 text-[14px] font-semibold">
+        <Flag code={language.code} className="size-6" />
+        {language.nameEn} <span className="font-normal text-muted">· {level}</span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted" />
+    </>
   );
 }
 
@@ -194,7 +433,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (val
 }
 
 /** Small segmented control for short option sets. */
-function Segmented<T extends string>({
+function Segmented<T extends string | number>({
   value,
   options,
   onChange,
