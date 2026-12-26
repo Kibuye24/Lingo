@@ -23,6 +23,101 @@ function languageName(locale: string): string | undefined {
   }
 }
 
+// ── Azure Speech (preferred) ────────────────────────────────────────────────
+//
+// Azure's neural voices are recorded from native speakers of each language,
+// which matters more for a language course than a clever multilingual voice
+// with an accent. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION to use them.
+
+function azureConfig(): { key: string; region: string } | null {
+  const key = process.env.AZURE_SPEECH_KEY;
+  const region = process.env.AZURE_SPEECH_REGION;
+  return key && region ? { key, region: region.trim().toLowerCase() } : null;
+}
+
+interface AzureVoice {
+  name: string;
+  /** SSML prosody pitch, used to tell two characters apart when a language has one voice of that gender. */
+  pitch?: string;
+}
+
+/** Per language: the voice for each character — amara, leo, zuri, theo. */
+const AZURE_VOICES: Record<string, Record<string, AzureVoice>> = {
+  nl: {
+    amara: { name: "nl-NL-ColetteNeural" },
+    leo: { name: "nl-NL-MaartenNeural" },
+    zuri: { name: "nl-NL-FennaNeural" },
+    theo: { name: "nl-NL-MaartenNeural", pitch: "-8%" },
+  },
+  fr: {
+    amara: { name: "fr-FR-DeniseNeural" },
+    leo: { name: "fr-FR-HenriNeural" },
+    zuri: { name: "fr-FR-BrigitteNeural" },
+    theo: { name: "fr-FR-AlainNeural" },
+  },
+  es: {
+    amara: { name: "es-ES-ElviraNeural" },
+    leo: { name: "es-ES-AlvaroNeural" },
+    zuri: { name: "es-ES-AbrilNeural" },
+    theo: { name: "es-ES-ArnauNeural" },
+  },
+  de: {
+    amara: { name: "de-DE-KatjaNeural" },
+    leo: { name: "de-DE-ConradNeural" },
+    zuri: { name: "de-DE-AmalaNeural" },
+    theo: { name: "de-DE-KillianNeural" },
+  },
+  it: {
+    amara: { name: "it-IT-ElsaNeural" },
+    leo: { name: "it-IT-DiegoNeural" },
+    zuri: { name: "it-IT-IsabellaNeural" },
+    theo: { name: "it-IT-GiuseppeNeural" },
+  },
+  sw: {
+    amara: { name: "sw-KE-ZuriNeural" },
+    leo: { name: "sw-KE-RafikiNeural" },
+    zuri: { name: "sw-TZ-RehemaNeural" },
+    theo: { name: "sw-TZ-DaudiNeural" },
+  },
+};
+
+function escapeXml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+/** Returns MP3 bytes, or throws with a readable reason. */
+async function azureSpeech(text: string, locale: string, character: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  const config = azureConfig();
+  if (!config) throw new Error("Azure Speech is not configured.");
+  const voice = AZURE_VOICES[locale.split("-")[0].toLowerCase()]?.[character];
+  if (!voice) throw new Error(`No Azure voice is mapped for ${locale}.`);
+
+  const voiceLang = voice.name.split("-").slice(0, 2).join("-");
+  const spoken = voice.pitch ? `<prosody pitch="${voice.pitch}">${escapeXml(text)}</prosody>` : escapeXml(text);
+  const ssml = `<speak version="1.0" xml:lang="${voiceLang}"><voice name="${voice.name}">${spoken}</voice></speak>`;
+
+  const res = await fetch(`https://${config.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: "POST",
+    headers: {
+      "Ocp-Apim-Subscription-Key": config.key,
+      "Content-Type": "application/ssml+xml",
+      "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
+      "User-Agent": "lingo",
+    },
+    body: ssml,
+    signal,
+  });
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, 200);
+    throw new Error(`Azure Speech answered ${res.status} ${res.statusText}${detail ? `: ${detail}` : ""}`);
+  }
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (!bytes.length) throw new Error("Azure Speech returned no audio.");
+  return bytes;
+}
+
+// ── Gemini (fallback) ───────────────────────────────────────────────────────
+
 /**
  * Models to try, in order. Google renames its speech previews often, so a
  * request falls through to the next one when a model is missing or refuses.
@@ -75,16 +170,30 @@ async function synthesise(apiKey: string, text: string, voice: string, language:
  */
 export async function GET(req: Request) {
   const apiKey = geminiKey();
+  const azure = azureConfig();
   const headers = { "Cache-Control": "no-store" };
   if (!new URL(req.url).searchParams.has("check")) {
-    return Response.json({ available: !!apiKey }, { headers });
+    return Response.json({ available: !!azure || !!apiKey }, { headers });
   }
-  if (!apiKey) return Response.json({ available: false, reason: "GEMINI_API_KEY is not set on the server." }, { headers });
-  const result = await synthesise(apiKey, "Hello", VOICES[0].neural, "English");
-  return Response.json(
-    { available: true, working: !!result.audio, model: result.model, failures: result.failures },
-    { headers }
-  );
+
+  const report: Record<string, unknown> = { available: !!azure || !!apiKey };
+  if (azure) {
+    try {
+      await azureSpeech("Hello", "nl-NL", "amara");
+      report.azure = { working: true, region: azure.region };
+    } catch (error) {
+      report.azure = { working: false, region: azure.region, error: describe(error) };
+    }
+  } else {
+    report.azure = { working: false, error: "AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are not both set." };
+  }
+  if (apiKey) {
+    const result = await synthesise(apiKey, "Hello", VOICES[0].neural, "English");
+    report.gemini = { working: !!result.audio, model: result.model, failures: result.failures };
+  } else {
+    report.gemini = { working: false, error: "GEMINI_API_KEY is not set." };
+  }
+  return Response.json(report, { headers });
 }
 
 /**
@@ -96,9 +205,9 @@ export async function GET(req: Request) {
  */
 export async function POST(req: Request) {
   const apiKey = geminiKey();
-  if (!apiKey) {
+  if (!apiKey && !azureConfig()) {
     return Response.json(
-      { error: "No AI key set. Add GEMINI_API_KEY to enable neural voices — the device voice is used meanwhile." },
+      { error: "No voice service is set up. Add AZURE_SPEECH_KEY and AZURE_SPEECH_REGION — the device voice is used meanwhile." },
       { status: 501 }
     );
   }
@@ -121,6 +230,19 @@ export async function POST(req: Request) {
   }
   const character = getVoice(typeof body.voice === "string" ? body.voice : undefined);
   const language = languageName(locale);
+
+  const cached = { "Cache-Control": "private, max-age=31536000, immutable" };
+  let azureError: string | undefined;
+  if (azureConfig()) {
+    try {
+      const mp3 = await azureSpeech(text, locale, character.id, req.signal);
+      return new Response(new Blob([mp3], { type: "audio/mpeg" }), { headers: cached });
+    } catch (error) {
+      azureError = describe(error);
+      console.error("[tts] azure", azureError);
+    }
+  }
+  if (!apiKey) return Response.json({ error: "The voice service didn’t answer.", azure: azureError }, { status: 502 });
 
   try {
     const { audio, failures } = await synthesise(apiKey, text, character.neural, language, req.signal);
