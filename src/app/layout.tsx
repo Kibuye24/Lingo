@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import AuthGate from "@/components/AuthGate";
 import InstallPrompt from "@/components/InstallPrompt";
 import PwaManager from "@/components/PwaManager";
@@ -8,8 +8,19 @@ import PageMain from "@/components/shell/PageMain";
 import TopBar from "@/components/shell/TopBar";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], weight: ["600", "700", "800"] });
+// Self-hosted variable fonts: the build never depends on reaching Google Fonts.
+const inter = localFont({
+  src: "./fonts/inter-latin-wght-normal.woff2",
+  variable: "--font-inter",
+  weight: "100 900",
+  display: "swap",
+});
+const manrope = localFont({
+  src: "./fonts/manrope-latin-wght-normal.woff2",
+  variable: "--font-manrope",
+  weight: "200 800",
+  display: "swap",
+});
 
 const description = "Learn languages out loud. Lessons, pronunciation drills and conversation practice.";
 
