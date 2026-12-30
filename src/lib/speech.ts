@@ -99,9 +99,12 @@ const NEURAL_SPEED = { slower: 0.8, normal: 1, faster: 1.15 } as const;
 
 /** Longer texts go to the device voice: neural audio is for phrases and short replies. */
 const NEURAL_MAX_CHARS = 300;
-const TTS_CACHE = "lingo-tts-v1";
+const TTS_CACHE = "lingo-tts-v3";
 const TTS_CACHE_MAX = 400;
-const TTS_TIMEOUT_MS = 6000;
+const TTS_TIMEOUT_MS = 8000;
+/** How long a tap waits for a neural clip before the device voice takes over. */
+const NEURAL_PATIENCE_MS = 3500;
+let synthPrimed = false;
 
 /** null = not known yet, true/false = the server said so this session. */
 let neuralState: boolean | null = null;
@@ -406,29 +409,44 @@ export function speak(text: string, opts: SpeakOptions): void {
   const clip = ready.get(ttsCacheKey(character.id, opts.locale, text));
   if (clip) return playClip(clip);
 
-  // 2. Not here yet. If the device can read this language itself, do that now —
-  //    a tap must never be met with silence — and fetch the clip for next time.
-  const deviceCanRead = synthesisSupported() && (deviceVoices().length === 0 || voicesFor(opts.locale).length > 0);
-  if (deviceCanRead && !opts.wait) {
-    device();
-    void neuralAudio(text, opts.locale, character.id);
-    return;
-  }
+  // 2. Not here yet, and the service failed a moment ago: the device voice, at once.
+  if (Date.now() < neuralPausedUntil) return device();
 
-  // 3. Waiting is the better choice (no device voice for this language, or the
-  //    caller asked): unlock the audio element inside the tap, then play the
-  //    clip when it arrives, falling back to the device voice.
+  // 3. Fetch the clip, giving it a few seconds. Both players are unlocked
+  //    inside this tap — the audio element with a silent clip, the device
+  //    synthesiser with a silent utterance — so whichever ends up speaking is
+  //    still allowed to when the answer arrives.
   const audio = audioPlayer();
   audio.src = SILENCE;
   void audio.play().catch(() => {});
+  if (synthesisSupported() && !synthPrimed) {
+    synthPrimed = true;
+    const hush = new SpeechSynthesisUtterance(" ");
+    hush.volume = 0;
+    window.speechSynthesis.speak(hush);
+  }
+
+  let settled = false;
+  const patience = setTimeout(() => {
+    if (settled || token !== speakToken) return;
+    settled = true;
+    device();
+  }, opts.wait ? TTS_TIMEOUT_MS : NEURAL_PATIENCE_MS);
 
   neuralAudio(text, opts.locale, character.id)
     .then((blob) => {
-      if (token !== speakToken) return;
+      clearTimeout(patience);
+      // Too late for this tap — the clip is kept and plays next time.
+      if (settled || token !== speakToken) return;
+      settled = true;
       if (blob) playClip(blob);
       else device();
     })
-    .catch(device);
+    .catch(() => {
+      clearTimeout(patience);
+      if (!settled) device();
+      settled = true;
+    });
 }
 
 /** Stop whatever is being read aloud, neural or device voice. */
